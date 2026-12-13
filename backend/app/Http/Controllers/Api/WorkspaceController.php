@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\WorkspacePlan;
+use App\Enums\WorkspaceRole;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreWorkspaceRequest;
+use App\Http\Resources\WorkspaceResource;
+use App\Models\Workspace;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+class WorkspaceController extends Controller
+{
+    public function store(StoreWorkspaceRequest $request): JsonResponse
+    {
+        $workspace = DB::transaction(function () use ($request): Workspace {
+            $user = $request->user();
+            $name = $request->validated('name');
+
+            $workspace = new Workspace([
+                'name' => $name,
+                'slug' => Str::slug($name).'-'.Str::lower(Str::random(8)),
+                'plan' => WorkspacePlan::Free,
+            ]);
+
+            $workspace->owner()->associate($user);
+            $workspace->save();
+
+            $workspace->members()->attach($user->id, [
+                'role' => WorkspaceRole::Owner->value,
+                'joined_at' => now(),
+            ]);
+
+            return $workspace->load('owner');
+        });
+
+        return (new WorkspaceResource($workspace))->response()->setStatusCode(201);
+    }
+}
