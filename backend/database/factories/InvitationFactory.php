@@ -2,9 +2,9 @@
 
 namespace Database\Factories;
 
+use App\Enums\WorkspaceRole;
 use App\Models\Invitation;
 use App\Models\Workspace;
-use App\WorkspaceRole;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 

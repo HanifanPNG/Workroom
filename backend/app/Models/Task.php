@@ -4,32 +4,29 @@ namespace App\Models;
 
 use App\TaskStatus;
 use Database\Factories\TaskFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable([
-    'workspace_id', 'project_id', 'creator_id', 'assignee_id',
-    'title', 'description', 'status', 'due_date', 'completed_at',
-])]
 class Task extends Model
 {
     /** @use HasFactory<TaskFactory> */
     use HasFactory;
 
+    protected $fillable = [
+        'workspace_id', 'project_id', 'creator_id', 'assignee_id',
+        'title', 'description', 'status', 'due_date', 'completed_at',
+    ];
+
     /** @var array<string, mixed> */
     protected $attributes = ['status' => 'todo'];
 
-    /** @return array<string, string> */
-    protected function casts(): array
-    {
-        return [
-            'status' => TaskStatus::class,
-            'due_date' => 'datetime',
-            'completed_at' => 'datetime',
-        ];
-    }
+    /** @var array<string, string> */
+    protected $casts = [
+        'status' => TaskStatus::class,
+        'due_date' => 'datetime',
+        'completed_at' => 'datetime',
+    ];
 
     protected static function booted(): void
     {

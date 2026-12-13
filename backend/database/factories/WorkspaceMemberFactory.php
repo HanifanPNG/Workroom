@@ -2,10 +2,10 @@
 
 namespace Database\Factories;
 
+use App\Enums\WorkspaceRole;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
-use App\WorkspaceRole;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**

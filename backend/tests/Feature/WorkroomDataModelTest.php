@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\WorkspacePlan;
+use App\Enums\WorkspaceRole;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\Task;
@@ -9,8 +11,6 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use App\TaskStatus;
-use App\WorkspacePlan;
-use App\WorkspaceRole;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\DB;

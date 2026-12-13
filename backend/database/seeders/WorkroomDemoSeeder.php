@@ -2,13 +2,13 @@
 
 namespace Database\Seeders;
 
+use App\Enums\WorkspacePlan;
+use App\Enums\WorkspaceRole;
 use App\Models\Invitation;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\Workspace;
 use App\TaskStatus;
-use App\WorkspacePlan;
-use App\WorkspaceRole;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;

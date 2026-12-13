@@ -2,12 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Enums\WorkspaceRole;
 use App\Models\Invitation;
 use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\TaskStatus;
-use App\WorkspaceRole;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;

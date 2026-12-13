@@ -2,33 +2,32 @@
 
 namespace App\Models;
 
-use App\WorkspaceRole;
+use App\Enums\WorkspaceRole;
 use Database\Factories\InvitationFactory;
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['workspace_id', 'email', 'role', 'token_hash', 'expires_at', 'accepted_at'])]
-#[Hidden(['token_hash'])]
 class Invitation extends Model
 {
     /** @use HasFactory<InvitationFactory> */
     use HasFactory;
 
+    protected $fillable = [
+        'workspace_id', 'email', 'role', 'token_hash', 'expires_at', 'accepted_at',
+    ];
+
+    protected $hidden = ['token_hash'];
+
     /** @var array<string, mixed> */
     protected $attributes = ['role' => 'member'];
 
-    /** @return array<string, string> */
-    protected function casts(): array
-    {
-        return [
-            'role' => WorkspaceRole::class,
-            'expires_at' => 'datetime',
-            'accepted_at' => 'datetime',
-        ];
-    }
+    /** @var array<string, string> */
+    protected $casts = [
+        'role' => WorkspaceRole::class,
+        'expires_at' => 'datetime',
+        'accepted_at' => 'datetime',
+    ];
 
     /** @return BelongsTo<Workspace, $this> */
     public function workspace(): BelongsTo
