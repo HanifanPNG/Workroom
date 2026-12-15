@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\StoreTaskRequest;
+use App\Http\Resources\TaskResource;
+use App\Models\Project;
+use App\Models\Task;
+use App\Models\Workspace;
+use App\TaskStatus;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+
+class TaskController extends Controller
+{
+    public function store(
+        StoreTaskRequest $request,
+        Workspace $workspace,
+        Project $project,
+    ): JsonResponse {
+        // Jangan percaya project dari URL begitu saja. Cari ulang melalui workspace aktif.
+        // Jika project milik workspace lain, hasilnya 404 dan tidak ada data yang bocor.
+        $project = $workspace->projects()->findOrFail($project->id);
+
+        $task = DB::transaction(function () use ($request, $workspace, $project): Task {
+            return $project->tasks()->create([
+                // Nilai sensitif ini ditentukan server, bukan diambil dari browser.
+                'workspace_id' => $workspace->id,
+                'creator_id' => $request->user()->id,
+                'assignee_id' => $request->validated('assignee_id'),
+                'title' => $request->validated('title'),
+                'description' => $request->validated('description'),
+                'status' => TaskStatus::Todo,
+                'due_date' => $request->validated('due_date'),
+            ]);
+        });
+
+        return (new TaskResource(
+            $task->load(['project', 'creator', 'assignee'])
+        ))->response()->setStatusCode(201);
+    }
+}

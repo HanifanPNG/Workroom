@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,5 +18,9 @@ Route::middleware('auth:sanctum')->group(function (): void {
 
     // Workspace baru belum punya anggota; pengecekan membership hanya untuk yang sudah ada.
     Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])
+        ->middleware('workspace.member');
+
+    // Project diperiksa kembali melalui workspace di controller untuk mencegah akses silang.
+    Route::post('/workspaces/{workspace}/projects/{project}/tasks', [TaskController::class, 'store'])
         ->middleware('workspace.member');
 });
