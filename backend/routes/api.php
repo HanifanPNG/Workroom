@@ -7,20 +7,23 @@ use Illuminate\Support\Facades\Route;
 
 // Login dapat dipanggil tanpa auth; pembatasan request mengurangi percobaan password berulang.
 Route::post('/login', [AuthController::class, 'login'])
-    ->middleware('throttle:5,1');
+    ->middleware('throttle:login');
 
 Route::middleware('auth:sanctum')->group(function (): void {
-    // Request di grup ini hanya bisa diproses setelah user terautentikasi.
+    // Pagar pertama: semua route di grup ini hanya untuk user yang sudah login.
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
 
+    // Workspace belum ada saat dibuat, jadi belum mungkin memeriksa membership.
     Route::post('/workspaces', [WorkspaceController::class, 'store']);
 
-    // Workspace baru belum punya anggota; pengecekan membership hanya untuk yang sudah ada.
-    Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])
-        ->middleware('workspace.member');
+    // Pagar kedua: setelah login, user juga wajib menjadi anggota workspace pada URL.
+    Route::prefix('/workspaces/{workspace}')
+        ->middleware('workspace.member')
+        ->group(function (): void {
+            Route::get('/', [WorkspaceController::class, 'show']);
 
-    // Project diperiksa kembali melalui workspace di controller untuk mencegah akses silang.
-    Route::post('/workspaces/{workspace}/projects/{project}/tasks', [TaskController::class, 'store'])
-        ->middleware('workspace.member');
+            // Controller tetap memeriksa bahwa project benar-benar milik workspace ini.
+            Route::post('/projects/{project}/tasks', [TaskController::class, 'store']);
+        });
 });
