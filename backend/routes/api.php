@@ -1,17 +1,21 @@
 <?php
 
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\WorkspaceController;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+// Login dapat dipanggil tanpa auth; pembatasan request mengurangi percobaan password berulang.
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware('throttle:5,1');
 
-Route::post('/workspaces', [WorkspaceController::class, 'store'])
-    ->middleware('auth:sanctum');
+Route::middleware('auth:sanctum')->group(function (): void {
+    // Request di grup ini hanya bisa diproses setelah user terautentikasi.
+    Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/logout', [AuthController::class, 'logout']);
 
-// Pada route ini workspace sudah ada, jadi keanggotaan bisa diperiksa.
-// Route create di atas tidak memakai workspace.member: workspace-nya belum dibuat.
-Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])
-    ->middleware(['auth:sanctum', 'workspace.member']);
+    Route::post('/workspaces', [WorkspaceController::class, 'store']);
+
+    // Workspace baru belum punya anggota; pengecekan membership hanya untuk yang sudah ada.
+    Route::get('/workspaces/{workspace}', [WorkspaceController::class, 'show'])
+        ->middleware('workspace.member');
+});

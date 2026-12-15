@@ -107,10 +107,10 @@ Enam skenario test khusus lab ini:
 5. Pengunjung belum login ditolak dengan **401**.
 6. Jika pembuatan membership gagal, transaction menghapus workspace yang sempat dibuat.
 
-`actingAs($user)` di test berpura-pura menjadi user login. **Login dari browser belum tersedia** karena itu baru topik Lab 6. Jadi belum bisa menguji request login normal dari UI; jangan menganggap ini error Lab 4.
+`actingAs($user)` di test berpura-pura menjadi user login. Saat Lab 4 dibuat, login dari browser belum tersedia. Endpoint login session ditambahkan pada Lab 6; test Lab 4 tetap memakai `actingAs()` agar hanya menguji pembuatan workspace.
 
 ## Batas lab ini
 
-Lab ini **hanya membuat** workspace. Belum ada endpoint untuk melihat/mengubah/menghapus workspace, login nyata, middleware membership bagi URL workspace tertentu, dan aturan batas jumlah workspace paket Free/Pro. Semua itu langkah berikutnya, bukan tugas Lab 4.
+Lab ini **hanya membuat** workspace. Endpoint untuk melihat workspace dan middleware membership ditambahkan pada Lab 5; login session ditambahkan pada Lab 6. Endpoint untuk mengubah/menghapus workspace dan aturan batas jumlah workspace paket Free/Pro masih menjadi pekerjaan berikutnya.
 
 **Pertanyaan latihan:** Mengapa `owner_id` tidak diambil dari JSON yang dikirim browser? Apa yang terjadi pada tabel `workspaces` jika `attach()` gagal?
