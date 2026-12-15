@@ -14,6 +14,12 @@ use Illuminate\Support\Str;
 
 class WorkspaceController extends Controller
 {
+    public function show(Workspace $workspace): WorkspaceResource
+    {
+        // Middleware sudah memastikan user adalah anggota; cukup siapkan data respons.
+        return new WorkspaceResource($workspace->load('owner'));
+    }
+
     public function store(StoreWorkspaceRequest $request): JsonResponse
     {
         $workspace = DB::transaction(function () use ($request): Workspace {

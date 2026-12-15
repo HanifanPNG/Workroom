@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureWorkspaceMember;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -13,7 +14,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Menyiapkan autentikasi session/cookie untuk React SPA pada Lab 6.
+        $middleware->statefulApi();
+
+        // Nama pendek yang dapat dipakai oleh route untuk menjaga workspace.
+        $middleware->alias([
+            'workspace.member' => EnsureWorkspaceMember::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
