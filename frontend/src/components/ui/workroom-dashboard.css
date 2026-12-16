@@ -96,6 +96,11 @@
   backdrop-filter: blur(18px);
 }
 
+.wr-task-dialog::backdrop {
+  background: rgb(8 18 26 / 58%);
+  backdrop-filter: blur(4px);
+}
+
 .wr-tile {
   color: var(--wr-tile-text);
 }

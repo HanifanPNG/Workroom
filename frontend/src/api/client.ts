@@ -113,7 +113,9 @@ export interface Task {
   status: string
   description?: string | null
   due_date?: string | null
+  completed_at?: string | null
   project?: { id: number; name: string }
+  creator?: { id: number; name: string }
   assignee?: { id: number; name: string } | null
   created_at?: string | null
 }

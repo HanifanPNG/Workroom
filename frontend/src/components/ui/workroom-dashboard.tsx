@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   ArrowRight,
@@ -18,6 +18,7 @@ import {
   Search,
   Sun,
   UsersRound,
+  X,
   type LucideIcon,
 } from 'lucide-react'
 import type { Task, User, Workspace } from '@/api/client'
@@ -105,7 +106,7 @@ function StatTile({
   )
 }
 
-function TaskRows({ tasks, emptyText }: { tasks: Task[]; emptyText: string }) {
+function TaskRows({ tasks, emptyText, onOpen }: { tasks: Task[]; emptyText: string; onOpen: (id: number) => void }) {
   if (!tasks.length) {
     return (
       <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-5 text-center">
@@ -118,18 +119,78 @@ function TaskRows({ tasks, emptyText }: { tasks: Task[]; emptyText: string }) {
   return (
     <ul className="divide-y divide-[var(--wr-line)]">
       {tasks.map((task) => (
-        <li key={task.id} className="flex flex-wrap items-center gap-x-5 gap-y-2.5 px-5 py-4 sm:px-6">
-          <div className="min-w-0 flex-1 basis-[160px]">
-            <p className="truncate text-[13px] font-semibold text-[var(--wr-text)]">{task.title}</p>
-            <p className="mt-1 truncate text-xs text-[var(--wr-faint)]">
-              {task.project?.name ?? 'Tanpa proyek'}
-              {task.assignee ? ` · ${task.assignee.name}` : ''}
-            </p>
-          </div>
-          <Status status={task.status} />
+        <li key={task.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(task.id)}
+            aria-label={`Lihat detail ${task.title}`}
+            className="flex w-full flex-wrap items-center gap-x-5 gap-y-2.5 px-5 py-4 text-left transition-colors hover:bg-[var(--wr-hover)] sm:px-6"
+          >
+            <span className="min-w-0 flex-1 basis-[160px]">
+              <span className="block truncate text-[13px] font-semibold text-[var(--wr-text)]">{task.title}</span>
+              <span className="mt-1 block truncate text-xs text-[var(--wr-faint)]">
+                {task.project?.name ?? 'Tanpa proyek'}
+                {task.assignee ? ` · ${task.assignee.name}` : ''}
+              </span>
+            </span>
+            <Status status={task.status} />
+          </button>
         </li>
       ))}
     </ul>
+  )
+}
+
+function formatTaskDate(value: string | null | undefined) {
+  if (!value) return 'Belum ditentukan'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Belum ditentukan'
+    : new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(date)
+}
+
+function TaskDetails({ task, onClose }: { task: Task; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = dialogRef.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  return (
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
+      aria-labelledby="wr-task-title"
+      className="wr-task-dialog wr-panel m-auto w-[min(520px,calc(100vw-32px))] max-h-[min(85dvh,760px)] overflow-y-auto p-0 text-[var(--wr-text)]"
+    >
+      <div className="flex items-start gap-4 border-b border-[var(--wr-line)] p-5 sm:p-6">
+        <div className="min-w-0 flex-1">
+          <p className="mb-2 text-xs font-medium text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'}</p>
+          <h2 id="wr-task-title" className="text-xl font-semibold leading-snug">{task.title}</h2>
+        </div>
+        <button type="button" autoFocus onClick={onClose} aria-label="Tutup detail task" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)]">
+          <X aria-hidden="true" size={18} />
+        </button>
+      </div>
+      <div className="grid gap-5 p-5 sm:p-6">
+        <div><Status status={task.status} /></div>
+        <section aria-label="Deskripsi task">
+          <h3 className="text-xs font-semibold text-[var(--wr-muted)]">Deskripsi</h3>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
+            {task.description || 'Belum ada deskripsi.'}
+          </p>
+        </section>
+        <dl className="grid gap-4 border-t border-[var(--wr-line)] pt-5 text-sm sm:grid-cols-2">
+          <div><dt className="text-xs text-[var(--wr-faint)]">Penanggung jawab</dt><dd className="mt-1 font-semibold">{task.assignee?.name ?? 'Belum ditugaskan'}</dd></div>
+          <div><dt className="text-xs text-[var(--wr-faint)]">Dibuat oleh</dt><dd className="mt-1 font-semibold">{task.creator?.name ?? 'Tidak diketahui'}</dd></div>
+          <div><dt className="text-xs text-[var(--wr-faint)]">Tenggat</dt><dd className="mt-1 font-semibold">{formatTaskDate(task.due_date)}</dd></div>
+          {task.completed_at && <div><dt className="text-xs text-[var(--wr-faint)]">Selesai pada</dt><dd className="mt-1 font-semibold">{formatTaskDate(task.completed_at)}</dd></div>}
+        </dl>
+      </div>
+    </dialog>
   )
 }
 
@@ -151,6 +212,7 @@ export default function WorkroomDashboard({
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [taskScope, setTaskScope] = useState<TaskScope>('all')
   const [query, setQuery] = useState('')
+  const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
       return window.localStorage.getItem('workroom-dashboard-theme') === 'dark' ? 'dark' : 'light'
@@ -176,6 +238,7 @@ export default function WorkroomDashboard({
       .toLocaleLowerCase('id-ID')
       .includes(query.trim().toLocaleLowerCase('id-ID')),
   )
+  const selectedTask = hasData ? tasks.find((task) => task.id === selectedTaskId) : undefined
   const title = pages.find((page) => page.id === view)?.label ?? 'Ringkasan'
 
   const navigate = (next: View) => {
@@ -467,7 +530,7 @@ export default function WorkroomDashboard({
                           Task belum dapat ditampilkan.
                         </p>
                       ) : (
-                        <TaskRows tasks={tasks.slice(0, 4)} emptyText="Belum ada task di workspace ini." />
+                        <TaskRows tasks={tasks.slice(0, 4)} emptyText="Belum ada task di workspace ini." onOpen={setSelectedTaskId} />
                       )}
                     </section>
 
@@ -558,6 +621,7 @@ export default function WorkroomDashboard({
                   ) : (
                     <TaskRows
                       tasks={shownTasks}
+                      onOpen={setSelectedTaskId}
                       emptyText={
                         taskScope === 'mine' && myTaskCount === 0
                           ? 'Belum ada task yang ditugaskan kepadamu di workspace ini.'
@@ -625,6 +689,7 @@ export default function WorkroomDashboard({
           </AnimatePresence>
         </main>
       </div>
+      {selectedTask && <TaskDetails key={`${workspace?.id}-${selectedTask.id}`} task={selectedTask} onClose={() => setSelectedTaskId(null)} />}
     </div>
   )
 }
