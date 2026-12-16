@@ -150,17 +150,19 @@ function formatTaskDate(value: string | null | undefined) {
     : new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(date)
 }
 
-function TaskDetails({ task, onClose, onUpdateStatus }: {
+function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
   task: Task
+  currentUserId: number
   onClose: () => void
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const canUpdateStatus = task.assignee?.id === currentUserId
 
   const changeStatus = async (status: TaskStatus) => {
-    if (isSaving || status === task.status) return
+    if (!canUpdateStatus || isSaving || status === task.status) return
     setIsSaving(true)
     setSaveError('')
     try {
@@ -199,31 +201,44 @@ function TaskDetails({ task, onClose, onUpdateStatus }: {
         </button>
       </div>
       <div className="grid gap-5 p-5 sm:p-6">
-        <section aria-label="Ubah status task">
+        <section aria-label="Status task">
           <h3 className="mb-2 text-xs font-semibold text-[var(--wr-muted)]">Status</h3>
-          <div className="flex flex-wrap gap-2">
-            {filters.filter((option) => option.id !== 'all').map((option) => (
-              <button
-                key={option.id}
-                type="button"
-                onClick={() => changeStatus(option.id as TaskStatus)}
-                aria-pressed={task.status === option.id}
-                disabled={isSaving}
-                className={cn(
-                  'rounded-full px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
-                  task.status === option.id
-                    ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]'
-                    : 'bg-[var(--wr-control)] text-[var(--wr-muted)] hover:bg-[var(--wr-hover)]',
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 min-h-4 text-xs text-[var(--wr-muted)]" aria-live="polite">
-            {isSaving ? 'Menyimpan status…' : ''}
-          </p>
-          {saveError && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{saveError}</p>}
+          {canUpdateStatus ? (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {filters.filter((option) => option.id !== 'all').map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => changeStatus(option.id as TaskStatus)}
+                    aria-pressed={task.status === option.id}
+                    disabled={isSaving}
+                    className={cn(
+                      'rounded-full px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
+                      task.status === option.id
+                        ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]'
+                        : 'bg-[var(--wr-control)] text-[var(--wr-muted)] hover:bg-[var(--wr-hover)]',
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 min-h-4 text-xs text-[var(--wr-muted)]" aria-live="polite">
+                {isSaving ? 'Menyimpan status…' : ''}
+              </p>
+              {saveError && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{saveError}</p>}
+            </>
+          ) : (
+            <>
+              <Status status={task.status} />
+              <p className="mt-2 text-xs text-[var(--wr-muted)]">
+                {task.assignee
+                  ? 'Hanya penanggung jawab task yang dapat mengubah status.'
+                  : 'Task ini belum punya penanggung jawab, jadi statusnya belum bisa diubah.'}
+              </p>
+            </>
+          )}
         </section>
         <section aria-label="Deskripsi task">
           <h3 className="text-xs font-semibold text-[var(--wr-muted)]">Deskripsi</h3>
@@ -742,6 +757,7 @@ export default function WorkroomDashboard({
         <TaskDetails
           key={`${workspace?.id}-${selectedTask.id}`}
           task={selectedTask}
+          currentUserId={user.id}
           onClose={() => setSelectedTaskId(null)}
           onUpdateStatus={onUpdateTaskStatus}
         />

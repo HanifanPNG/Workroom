@@ -57,6 +57,12 @@ class TaskController extends Controller
     public function updateStatus(UpdateTaskStatusRequest $request, Workspace $workspace, Task $task): TaskResource
     {
         $task = $workspace->tasks()->findOrFail($task->id);
+        abort_unless(
+            $task->assignee_id === $request->user()->id,
+            403,
+            'Hanya penanggung jawab task yang dapat mengubah status.'
+        );
+
         $task->status = TaskStatus::from($request->validated('status'));
         $task->save();
 
