@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\InvitationController;
+use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +27,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->group(function (): void {
             Route::get('/', [WorkspaceController::class, 'show']);
             Route::get('/tasks', [TaskController::class, 'index']);
+            Route::get('/projects', [ProjectController::class, 'index']);
             Route::get('/team', [InvitationController::class, 'team']);
             Route::post('/invitations', [InvitationController::class, 'store']);
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);

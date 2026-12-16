@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getTasks, updateTaskStatus, type Task, type TaskStatus, type User } from '@/api/client'
+import { getProjects, getTasks, updateTaskStatus, type Project, type Task, type TaskStatus, type User } from '@/api/client'
 import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 
 interface DashboardProps {
@@ -13,12 +13,19 @@ interface TaskResult {
   tasks: Task[]
 }
 
+interface ProjectResult {
+  workspaceId: number
+  projects: Project[]
+}
+
 export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardProps) {
   const workspaces = user.workspaces ?? []
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(
     workspaces[0]?.id ?? null,
   )
   const [result, setResult] = useState<TaskResult | null>(null)
+  const [projectResult, setProjectResult] = useState<ProjectResult | null>(null)
+  const [projectError, setProjectError] = useState('')
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [logoutError, setLogoutError] = useState('')
@@ -53,9 +60,29 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
     }
   }, [workspaceId, requestVersion])
 
+  useEffect(() => {
+    if (workspaceId === null) return
+
+    let active = true
+    getProjects(workspaceId)
+      .then((response) => {
+        if (!active) return
+        setProjectResult({ workspaceId, projects: response.data })
+        setProjectError('')
+      })
+      .catch((error: unknown) => {
+        if (active) setProjectError(error instanceof Error ? error.message : 'Project belum dapat dimuat.')
+      })
+
+    return () => {
+      active = false
+    }
+  }, [workspaceId, requestVersion])
+
   const refreshTasks = () => {
     setIsRefreshing(true)
     setLoadError('')
+    setProjectError('')
     setRequestVersion((version) => version + 1)
   }
 
@@ -63,7 +90,9 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
     if (id === workspaceId) return
     setSelectedWorkspaceId(id)
     setLoadError('')
+    setProjectError('')
     setResult(null)
+    setProjectResult(null)
     setIsRefreshing(false)
   }
 
@@ -85,6 +114,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
   }
 
   const hasData = result?.workspaceId === workspaceId
+  const hasProjects = projectResult?.workspaceId === workspaceId
 
   return (
     <WorkroomDashboard
@@ -92,10 +122,13 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       workspaces={workspaces}
       workspace={workspace}
       tasks={hasData ? result.tasks : []}
+      projects={hasProjects ? projectResult.projects : []}
       hasData={hasData}
+      hasProjects={hasProjects}
       isLoading={workspaceId !== null && !hasData && !loadError}
       isRefreshing={isRefreshing}
       loadError={loadError}
+      projectError={projectError}
       logoutError={logoutError}
       onSelectWorkspace={changeWorkspace}
       onRefresh={refreshTasks}

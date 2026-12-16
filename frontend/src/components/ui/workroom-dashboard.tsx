@@ -31,7 +31,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Task, TaskStatus, User, Workspace } from '@/api/client'
+import type { Project, Task, TaskStatus, User, Workspace } from '@/api/client'
 import logo from '@/assets/logo.png'
 import { cn } from '@/lib/utils'
 import './workroom-dashboard.css'
@@ -45,10 +45,13 @@ interface WorkroomDashboardProps {
   workspaces: Workspace[]
   workspace: Workspace | undefined
   tasks: Task[]
+  projects: Project[]
   hasData: boolean
+  hasProjects: boolean
   isLoading: boolean
   isRefreshing: boolean
   loadError: string
+  projectError: string
   logoutError: string
   onSelectWorkspace: (id: number) => void
   onRefresh: () => void
@@ -288,10 +291,13 @@ export default function WorkroomDashboard({
   workspaces,
   workspace,
   tasks,
+  projects,
   hasData,
+  hasProjects,
   isLoading,
   isRefreshing,
   loadError,
+  projectError,
   logoutError,
   onSelectWorkspace,
   onRefresh,
@@ -373,13 +379,6 @@ export default function WorkroomDashboard({
   }
   const rate = tasks.length ? Math.round((counts.done / tasks.length) * 100) : 0
   const myTaskCount = tasks.filter((task) => task.assignee?.id === user.id).length
-  const projects = [...tasks.reduce((groups, task) => {
-    if (!task.project) return groups
-    const project = groups.get(task.project.id) ?? { id: task.project.id, name: task.project.name, tasks: [] as Task[] }
-    project.tasks.push(task)
-    groups.set(project.id, project)
-    return groups
-  }, new Map<number, { id: number; name: string; tasks: Task[] }>()).values()]
   const reminders = tasks
     .filter((task) => task.assignee?.id === user.id && task.status !== 'done' && task.due_date)
     .filter((task) => {
@@ -569,7 +568,7 @@ export default function WorkroomDashboard({
               <p className="mt-1.5 text-[13px] text-[var(--wr-muted)]">
                 {({
                   overview: 'Semua yang timmu kerjakan, dalam satu pandangan.',
-                  projects: 'Pantau proyek yang memiliki task di workspace aktif.',
+                   projects: 'Pantau semua proyek di workspace aktif.',
                   tasks: 'Cari dan pantau pekerjaan di workspace aktif.',
                   workspaces: 'Pilih ruang kerja untuk melihat pekerjaan tim.',
                    settings: 'Lihat profil dan kelola tim workspace.',
@@ -619,7 +618,7 @@ export default function WorkroomDashboard({
               {logoutError}
             </p>
           )}
-          {loadError && view !== 'workspaces' && view !== 'settings' && (
+           {loadError && (view === 'overview' || view === 'tasks' || view === 'notifications') && (
             <p role="alert" className="mb-4 rounded-xl border border-[var(--wr-error-border)] bg-[var(--wr-error)] px-4 py-3 text-[13px] text-[var(--wr-error-text)]">
               {loadError}{' '}
               <button type="button" onClick={onRefresh} className="font-bold underline underline-offset-2">
@@ -627,6 +626,14 @@ export default function WorkroomDashboard({
               </button>
             </p>
           )}
+           {projectError && view === 'projects' && (
+             <p role="alert" className="mb-4 rounded-xl border border-[var(--wr-error-border)] bg-[var(--wr-error)] px-4 py-3 text-[13px] text-[var(--wr-error-text)]">
+               {projectError}{' '}
+               <button type="button" onClick={onRefresh} className="font-bold underline underline-offset-2">
+                 Coba lagi
+               </button>
+             </p>
+           )}
 
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -712,8 +719,8 @@ export default function WorkroomDashboard({
                       <div>
                         <h2 className="text-[15px] font-semibold">{workspace?.name}</h2>
                         <p className="mt-1 text-[13px] text-[var(--wr-faint)]">
-                          {hasData
-                            ? `${new Set(tasks.map((task) => task.project?.id).filter(Boolean)).size} proyek dengan task tercatat · ${tasks.length} task`
+                          {hasProjects && hasData
+                            ? `${projects.length} proyek · ${tasks.length} task`
                             : 'Ringkasan proyek dan task di workspace aktif'}
                         </p>
                       </div>
@@ -727,25 +734,26 @@ export default function WorkroomDashboard({
 
               {view === 'projects' && (
                 <section aria-label="Daftar project">
-                  {isLoading ? (
+                  {workspace && !hasProjects && !projectError ? (
                     <div className={cn(panel, 'flex min-h-52 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]')}>
                       <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat project…
                     </div>
-                  ) : !hasData ? (
+                  ) : !hasProjects ? (
                     <p className={cn(panel, 'grid min-h-52 place-items-center px-5 text-center text-sm text-[var(--wr-faint)]')}>
-                      Project belum dapat ditampilkan.
+                      {workspace ? 'Project belum dapat ditampilkan.' : 'Belum ada workspace untuk menampilkan project.'}
                     </p>
                   ) : projects.length === 0 ? (
                     <div className={cn(panel, 'grid min-h-52 place-content-center gap-2 p-7 text-center')}>
                       <FolderKanban aria-hidden="true" className="mx-auto text-[var(--wr-faint)]" size={28} />
-                      <h2 className="font-semibold">Belum ada project dengan task</h2>
-                      <p className="text-xs text-[var(--wr-faint)]">Project akan muncul di sini setelah memiliki task.</p>
+                      <h2 className="font-semibold">Belum ada project</h2>
+                      <p className="text-xs text-[var(--wr-faint)]">Project yang dibuat di workspace ini akan muncul di sini.</p>
                     </div>
                   ) : (
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                       {projects.map((project, index) => {
-                        const completed = project.tasks.filter((task) => task.status === 'done').length
-                        const progress = Math.round(completed / project.tasks.length * 100)
+                        const projectTasks = hasData ? tasks.filter((task) => task.project?.id === project.id) : []
+                        const completed = projectTasks.filter((task) => task.status === 'done').length
+                        const progress = projectTasks.length ? Math.round(completed / projectTasks.length * 100) : 0
                         return (
                           <article key={project.id} className={cn(panel, 'min-w-0 overflow-hidden')}>
                             <button
@@ -761,14 +769,19 @@ export default function WorkroomDashboard({
                                 <FolderKanban aria-hidden="true" size={20} />
                               </span>
                               <span className="mt-5 block w-full truncate text-base font-semibold">{project.name}</span>
-                              <span className="mt-1 text-xs text-[var(--wr-faint)]">
-                                {project.tasks.length} task · {completed} selesai
+                              {project.description && (
+                                <span className="mt-1 line-clamp-2 text-xs text-[var(--wr-faint)]">{project.description}</span>
+                              )}
+                              <span className="mt-2 text-xs text-[var(--wr-faint)]">
+                                {hasData
+                                  ? `${projectTasks.length} task · ${completed} selesai`
+                                  : loadError ? 'Ringkasan task tidak tersedia' : 'Memuat ringkasan task…'}
                               </span>
                               <span className="mt-auto flex w-full items-center gap-3 pt-6 text-xs font-semibold">
                                 <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--wr-line)]">
                                   <span className="block h-full rounded-full bg-[var(--wr-link)]" style={{ width: `${progress}%` }} />
                                 </span>
-                                <span className="tabular-nums">{progress}%</span>
+                                <span className="tabular-nums">{hasData ? `${progress}%` : '—'}</span>
                                 <ArrowRight aria-hidden="true" size={15} className="text-[var(--wr-link)]" />
                               </span>
                             </button>

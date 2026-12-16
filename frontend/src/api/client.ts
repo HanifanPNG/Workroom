@@ -15,6 +15,12 @@ export interface Workspace {
   role: string
 }
 
+export interface Project {
+  id: number
+  name: string
+  description: string | null
+}
+
 export interface TeamMember {
   id: number
   name: string
@@ -148,6 +154,10 @@ export interface Task {
 
 export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {
   return request<ApiEnvelope<Task[]>>(`/api/workspaces/${workspaceId}/tasks`, { params })
+}
+
+export function getProjects(workspaceId: number) {
+  return request<ApiEnvelope<Project[]>>(`/api/workspaces/${workspaceId}/projects`)
 }
 
 export function getWorkspaceTeam(workspaceId: number) {
