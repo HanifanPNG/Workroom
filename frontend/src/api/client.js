@@ -70,4 +70,8 @@ export function createTask(workspaceId, projectId, data) {
   })
 }
 
+export function getTasks(workspaceId, params = {}) {
+  return request(`/api/workspaces/${workspaceId}/tasks`, { params })
+}
+
 export { api, request }

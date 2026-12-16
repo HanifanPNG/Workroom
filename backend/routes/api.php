@@ -22,6 +22,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->middleware('workspace.member')
         ->group(function (): void {
             Route::get('/', [WorkspaceController::class, 'show']);
+            Route::get('/tasks', [TaskController::class, 'index']);
 
             // Controller tetap memeriksa bahwa project benar-benar milik workspace ini.
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store']);

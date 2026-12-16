@@ -10,10 +10,22 @@ use App\Models\Task;
 use App\Models\Workspace;
 use App\TaskStatus;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Facades\DB;
 
 class TaskController extends Controller
 {
+    public function index(Workspace $workspace): AnonymousResourceCollection
+    {
+        // Query dimulai dari workspace aktif agar task perusahaan lain tidak ikut terbaca.
+        $tasks = $workspace->tasks()
+            ->with(['project', 'creator', 'assignee'])
+            ->latest()
+            ->get();
+
+        return TaskResource::collection($tasks);
+    }
+
     public function store(
         StoreTaskRequest $request,
         Workspace $workspace,
