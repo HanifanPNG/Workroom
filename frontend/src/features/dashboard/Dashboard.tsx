@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getProjects, getTasks, updateTaskStatus, type Project, type Task, type TaskStatus, type User } from '@/api/client'
+import { createProject, getProjects, getTasks, updateTaskStatus, type Project, type Task, type TaskStatus, type User } from '@/api/client'
 import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 
 interface DashboardProps {
@@ -30,6 +30,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
   const [loadError, setLoadError] = useState('')
   const [logoutError, setLogoutError] = useState('')
   const [requestVersion, setRequestVersion] = useState(0)
+  const [projectRefreshVersion, setProjectRefreshVersion] = useState(0)
 
   const workspaceId = workspaces.some((workspace) => workspace.id === selectedWorkspaceId)
     ? selectedWorkspaceId
@@ -77,7 +78,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
     return () => {
       active = false
     }
-  }, [workspaceId, requestVersion])
+  }, [workspaceId, requestVersion, projectRefreshVersion])
 
   const refreshTasks = () => {
     setIsRefreshing(true)
@@ -113,6 +114,18 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       : current)
   }
 
+  const handleCreateProject = async (name: string, description: string) => {
+    if (workspaceId === null || workspace?.role !== 'owner') {
+      throw new Error('Hanya owner workspace yang dapat membuat project.')
+    }
+
+    const created = await createProject(workspaceId, name, description)
+    setProjectResult((current) => current?.workspaceId === workspaceId
+      ? { ...current, projects: [created.data, ...current.projects] }
+      : { workspaceId, projects: [created.data] })
+    setProjectRefreshVersion((version) => version + 1)
+  }
+
   const hasData = result?.workspaceId === workspaceId
   const hasProjects = projectResult?.workspaceId === workspaceId
 
@@ -133,6 +146,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       onSelectWorkspace={changeWorkspace}
       onRefresh={refreshTasks}
       onUpdateTaskStatus={handleStatusChange}
+      onCreateProject={handleCreateProject}
       onLogout={handleLogout}
       onRefreshUser={onRefreshUser}
     />

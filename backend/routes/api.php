@@ -28,6 +28,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/', [WorkspaceController::class, 'show']);
             Route::get('/tasks', [TaskController::class, 'index']);
             Route::get('/projects', [ProjectController::class, 'index']);
+            Route::post('/projects', [ProjectController::class, 'store']);
             Route::get('/team', [InvitationController::class, 'team']);
             Route::post('/invitations', [InvitationController::class, 'store']);
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);

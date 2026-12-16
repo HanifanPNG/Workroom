@@ -160,6 +160,13 @@ export function getProjects(workspaceId: number) {
   return request<ApiEnvelope<Project[]>>(`/api/workspaces/${workspaceId}/projects`)
 }
 
+export function createProject(workspaceId: number, name: string, description: string) {
+  return request<ApiEnvelope<Project>>(`/api/workspaces/${workspaceId}/projects`, {
+    method: 'POST',
+    data: { name, description: description || null },
+  })
+}
+
 export function getWorkspaceTeam(workspaceId: number) {
   return request<ApiEnvelope<WorkspaceTeam>>(`/api/workspaces/${workspaceId}/team`)
 }

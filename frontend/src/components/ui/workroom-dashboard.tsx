@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   acceptWorkspaceInvitation,
@@ -23,6 +23,7 @@ import {
   LoaderCircle,
   LogOut,
   Moon,
+  Plus,
   RefreshCw,
   Search,
   Settings2,
@@ -56,6 +57,7 @@ interface WorkroomDashboardProps {
   onSelectWorkspace: (id: number) => void
   onRefresh: () => void
   onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
+  onCreateProject: (name: string, description: string) => Promise<void>
   onLogout: () => void
   onRefreshUser: () => Promise<User>
 }
@@ -302,6 +304,7 @@ export default function WorkroomDashboard({
   onSelectWorkspace,
   onRefresh,
   onUpdateTaskStatus,
+  onCreateProject,
   onLogout,
   onRefreshUser,
 }: WorkroomDashboardProps) {
@@ -316,6 +319,12 @@ export default function WorkroomDashboard({
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [taskScope, setTaskScope] = useState<TaskScope>('all')
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
+  const [showProjectForm, setShowProjectForm] = useState(false)
+  const [projectName, setProjectName] = useState('')
+  const [projectDescription, setProjectDescription] = useState('')
+  const [projectSaving, setProjectSaving] = useState(false)
+  const [projectFormError, setProjectFormError] = useState('')
+  const [projectMessage, setProjectMessage] = useState('')
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
@@ -378,7 +387,6 @@ export default function WorkroomDashboard({
     done: tasks.filter((task) => task.status === 'done').length,
   }
   const rate = tasks.length ? Math.round((counts.done / tasks.length) * 100) : 0
-  const myTaskCount = tasks.filter((task) => task.assignee?.id === user.id).length
   const reminders = tasks
     .filter((task) => task.assignee?.id === user.id && task.status !== 'done' && task.due_date)
     .filter((task) => {
@@ -386,16 +394,39 @@ export default function WorkroomDashboard({
       return Number.isFinite(due) && due <= now + 7 * 24 * 60 * 60 * 1000
     })
     .sort((a, b) => new Date(a.due_date ?? '').getTime() - new Date(b.due_date ?? '').getTime())
-  const shownTasks = tasks.filter((task) =>
+  const matchingTasks = tasks.filter((task) =>
     (selectedProjectId === null || task.project?.id === selectedProjectId) &&
-    (taskScope === 'all' || task.assignee?.id === user.id) &&
     (filter === 'all' || task.status === filter) &&
     `${task.title} ${task.project?.name ?? ''} ${task.assignee?.name ?? ''}`
       .toLocaleLowerCase('id-ID')
       .includes(query.trim().toLocaleLowerCase('id-ID')),
   )
+  const matchingMyTasks = matchingTasks.filter((task) => task.assignee?.id === user.id)
+  const shownTasks = taskScope === 'mine' ? matchingMyTasks : matchingTasks
   const selectedTask = hasData ? tasks.find((task) => task.id === selectedTaskId) : undefined
   const title = titles[view]
+
+  const submitProject = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (projectSaving) return
+    if (!projectName.trim()) {
+      setProjectFormError('Isi nama project terlebih dahulu.')
+      return
+    }
+    setProjectSaving(true)
+    setProjectFormError('')
+    try {
+      await onCreateProject(projectName.trim(), projectDescription.trim())
+      setProjectName('')
+      setProjectDescription('')
+      setShowProjectForm(false)
+      setProjectMessage('Project berhasil dibuat.')
+    } catch (error) {
+      setProjectFormError(error instanceof Error ? error.message : 'Project belum berhasil dibuat.')
+    } finally {
+      setProjectSaving(false)
+    }
+  }
 
   const navigate = (next: View, projectId: number | null = null) => {
     if (projectId !== null) {
@@ -409,6 +440,17 @@ export default function WorkroomDashboard({
     setSelectedProjectId(next === 'tasks' ? projectId : null)
     setView(next)
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })
+  }
+
+  const selectWorkspace = (id: number) => {
+    if (id === workspace?.id) return
+    setSelectedProjectId(null)
+    setShowProjectForm(false)
+    setProjectName('')
+    setProjectDescription('')
+    setProjectFormError('')
+    setProjectMessage('')
+    onSelectWorkspace(id)
   }
 
   const toggleTheme = (button: HTMLButtonElement) => {
@@ -583,7 +625,7 @@ export default function WorkroomDashboard({
                   <select
                     id="dashboard-workspace"
                     value={workspace?.id ?? ''}
-                    onChange={(event) => onSelectWorkspace(Number(event.target.value))}
+                     onChange={(event) => selectWorkspace(Number(event.target.value))}
                     disabled={workspaces.length === 0}
                     className="h-10 max-w-[220px] appearance-none rounded-full border border-[var(--wr-rim)] bg-[var(--wr-control)] pe-9 ps-4 text-[12px] font-semibold text-[var(--wr-text)] shadow-sm outline-none transition hover:bg-[var(--wr-hover)] disabled:opacity-60"
                   >
@@ -654,7 +696,7 @@ export default function WorkroomDashboard({
                 ) : (
                   <div className="grid grid-cols-12 gap-3.5 sm:gap-4">
                     <section aria-label="Ringkasan task" className="col-span-12 grid grid-cols-2 gap-3.5 sm:gap-4 xl:grid-cols-4">
-                      <StatTile label="Total task" value={hasData ? tasks.length : '—'} description="Pekerjaan tercatat" icon={ListTodo} className="wr-tile-sky" />
+                       <StatTile label="Total task" value={hasData ? tasks.length : '—'} description={`Semua task di ${workspace?.name ?? 'workspace aktif'}`} icon={ListTodo} className="wr-tile-sky" />
                       <StatTile label="Belum mulai" value={hasData ? counts.todo : '—'} description="Menunggu dikerjakan" icon={Circle} className="wr-tile-mint" />
                       <StatTile label="Dalam proses" value={hasData ? counts.in_progress : '—'} description="Sedang berjalan" icon={Clock3} className="wr-tile-lemon" />
                       <StatTile label="Selesai" value={hasData ? counts.done : '—'} description="Berhasil dirampungkan" icon={CheckCheck} className="wr-tile-coral" />
@@ -734,6 +776,64 @@ export default function WorkroomDashboard({
 
               {view === 'projects' && (
                 <section aria-label="Daftar project">
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-base font-semibold">Project workspace</h2>
+                      <p className="mt-1 text-xs text-[var(--wr-faint)]">Ruang untuk mengelompokkan pekerjaan tim.</p>
+                    </div>
+                    {workspace?.role === 'owner' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowProjectForm((current) => !current)
+                          setProjectFormError('')
+                          setProjectMessage('')
+                        }}
+                        disabled={projectSaving}
+                        aria-expanded={showProjectForm}
+                        aria-controls="wr-project-form"
+                        className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] transition hover:opacity-80"
+                      >
+                        <Plus aria-hidden="true" size={16} /> {showProjectForm ? 'Tutup form' : 'Buat project'}
+                      </button>
+                    )}
+                  </div>
+                  {projectMessage && <p role="status" className="mb-4 text-sm text-[var(--wr-link)]">{projectMessage}</p>}
+                  {workspace?.role === 'owner' && showProjectForm && (
+                    <form id="wr-project-form" onSubmit={submitProject} className={cn(panel, 'mb-4 grid gap-4 p-5 sm:p-6')}>
+                      <div>
+                        <h3 className="text-base font-semibold">Project baru</h3>
+                        <p className="mt-1 text-xs text-[var(--wr-faint)]">Buat project terlebih dahulu; task dapat ditambahkan nanti.</p>
+                      </div>
+                      <label className="grid gap-1.5 text-xs font-semibold">
+                        Nama project
+                        <input
+                          type="text"
+                          value={projectName}
+                          onChange={(event) => setProjectName(event.target.value)}
+                          required
+                          maxLength={100}
+                          placeholder="Contoh: Website Baru"
+                          className="h-11 w-full rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 text-sm font-medium text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
+                        />
+                      </label>
+                      <label className="grid gap-1.5 text-xs font-semibold">
+                        Deskripsi <span className="font-normal text-[var(--wr-faint)]">(opsional)</span>
+                        <textarea
+                          value={projectDescription}
+                          onChange={(event) => setProjectDescription(event.target.value)}
+                          maxLength={2000}
+                          rows={3}
+                          placeholder="Apa yang akan dikerjakan tim?"
+                          className="w-full resize-y rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 py-3 text-sm font-medium text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
+                        />
+                      </label>
+                      {projectFormError && <p role="alert" className="text-xs text-[var(--wr-error-text)]">{projectFormError}</p>}
+                      <button type="submit" disabled={projectSaving} className="inline-flex h-10 items-center gap-2 justify-self-start rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
+                        <Plus aria-hidden="true" size={16} /> {projectSaving ? 'Menyimpan…' : 'Simpan project'}
+                      </button>
+                    </form>
+                  )}
                   {workspace && !hasProjects && !projectError ? (
                     <div className={cn(panel, 'flex min-h-52 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]')}>
                       <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat project…
@@ -799,7 +899,7 @@ export default function WorkroomDashboard({
                     <div>
                       <h2 className="text-[16px] font-semibold">Pekerjaan tim</h2>
                       <p className="mt-1 text-xs text-[var(--wr-faint)]">
-                        {workspace ? `${workspace.name} · ${hasData ? (taskScope === 'mine' ? myTaskCount : tasks.length) : '—'} task` : 'Pilih workspace untuk melihat task'}
+                         {workspace ? `${workspace.name} · ${hasData ? shownTasks.length : '—'} task ditampilkan` : 'Pilih workspace untuk melihat task'}
                       </p>
                     </div>
                     <label className="relative w-full sm:w-60">
@@ -822,8 +922,8 @@ export default function WorkroomDashboard({
                   )}
                   <div className="flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6" role="group" aria-label="Pemilik task">
                     {([
-                      { id: 'all', label: 'Semua Task', count: tasks.length },
-                      { id: 'mine', label: 'Task Saya', count: myTaskCount },
+                       { id: 'all', label: 'Semua Task', count: matchingTasks.length },
+                       { id: 'mine', label: 'Task Saya', count: matchingMyTasks.length },
                     ] as const).map((scope) => (
                       <button
                         key={scope.id}
@@ -871,11 +971,11 @@ export default function WorkroomDashboard({
                       tasks={shownTasks}
                       onOpen={setSelectedTaskId}
                       emptyText={
-                        taskScope === 'mine' && myTaskCount === 0
-                          ? 'Belum ada task yang ditugaskan kepadamu di workspace ini.'
-                          : tasks.length === 0
-                            ? 'Belum ada task di workspace ini.'
-                            : 'Tidak ada task yang cocok dengan filter atau pencarian.'
+                         tasks.length === 0
+                           ? 'Belum ada task di workspace ini.'
+                           : taskScope === 'mine'
+                             ? 'Tidak ada task yang ditugaskan kepadamu sesuai filter saat ini.'
+                             : 'Tidak ada task yang cocok dengan filter atau pencarian.'
                       }
                     />
                   )}
@@ -918,7 +1018,7 @@ export default function WorkroomDashboard({
                               type="button"
                               disabled={active}
                               onClick={() => {
-                                onSelectWorkspace(item.id)
+                                 selectWorkspace(item.id)
                                 navigate('overview')
                               }}
                               className="mt-6 inline-flex h-9 items-center gap-2 self-start rounded-full px-4 text-xs font-semibold text-[var(--wr-link)] ring-1 ring-[var(--wr-line)] transition hover:bg-[var(--wr-hover)] disabled:cursor-default disabled:opacity-60"
@@ -978,7 +1078,7 @@ export default function WorkroomDashboard({
                       </button>
                     </section>
                   ) : (
-                    <WorkroomTeam key={workspace?.id ?? 'none'} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} />
+                    <WorkroomTeam key={workspace?.id ?? 'none'} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={selectWorkspace} />
                   )}
                 </div>
               )}
