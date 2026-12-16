@@ -4,11 +4,13 @@ import {
   useMemo,
   useState,
 } from 'react'
+import type { ReactNode } from 'react'
 import { getMe, login as apiLogin, logout as apiLogout } from '../api/client'
+import type { User } from '../api/client'
 import { AuthContext } from './auth-context'
 
-export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null)
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -17,7 +19,7 @@ export function AuthProvider({ children }) {
       .then((response) => setUser(response.data))
       .catch((error) => {
         // Status 401 normal untuk pengunjung yang memang belum login.
-        if (error.status !== 401) {
+        if (!(error instanceof Error && 'status' in error && error.status === 401)) {
           console.error(error)
         }
 
@@ -26,7 +28,7 @@ export function AuthProvider({ children }) {
       .finally(() => setLoading(false))
   }, [])
 
-  const login = useCallback(async (email, password) => {
+  const login = useCallback(async (email: string, password: string) => {
     const response = await apiLogin(email, password)
 
     // Simpan user di satu tempat agar seluruh komponen langsung mengetahuinya.

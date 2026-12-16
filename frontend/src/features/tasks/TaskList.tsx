@@ -1,14 +1,21 @@
 import { useEffect, useState } from 'react'
 import { getTasks } from '../../api/client'
+import type { Task } from '../../api/client'
 
-const STATUS_LABEL = {
+const STATUS_LABEL: Record<string, string> = {
   todo: 'Belum dikerjakan',
   in_progress: 'Sedang dikerjakan',
   done: 'Selesai',
 }
 
-export default function TaskList({ workspaceId }) {
-  const [result, setResult] = useState({
+interface TaskResult {
+  workspaceId: number | null
+  tasks: Task[]
+  error: string
+}
+
+export default function TaskList({ workspaceId }: { workspaceId: number }) {
+  const [result, setResult] = useState<TaskResult>({
     workspaceId: null,
     tasks: [],
     error: '',
@@ -27,12 +34,12 @@ export default function TaskList({ workspaceId }) {
           })
         }
       })
-      .catch((requestError) => {
+      .catch((requestError: unknown) => {
         if (active) {
           setResult({
             workspaceId,
             tasks: [],
-            error: requestError.message,
+            error: requestError instanceof Error ? requestError.message : 'Tugas gagal dimuat.',
           })
         }
       })

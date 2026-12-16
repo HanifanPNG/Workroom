@@ -1,0 +1,112 @@
+import axios, { type AxiosRequestConfig } from 'axios'
+
+export interface User {
+  id: number
+  name: string
+  email: string
+}
+
+export interface ApiEnvelope<T> {
+  data: T
+  message?: string
+}
+
+interface ApiErrorBody {
+  message?: string
+  errors?: Record<string, string[]>
+}
+
+export class ApiError extends Error {
+  status?: number
+  errors: Record<string, string[]>
+
+  constructor(message: string, status?: number, errors: Record<string, string[]> = {}) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+    this.errors = errors
+  }
+}
+
+const API_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+
+const api = axios.create({
+  baseURL: API_URL,
+  // Cookie session Laravel harus ikut pada request React → Laravel.
+  withCredentials: true,
+  // Axios membaca cookie XSRF-TOKEN dan mengirim header X-XSRF-TOKEN.
+  withXSRFToken: true,
+  headers: {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+  },
+})
+
+async function request<T>(path: string, options: AxiosRequestConfig = {}): Promise<T> {
+  try {
+    const response = await api.request({
+      url: path,
+      ...options,
+    })
+
+    return response.data
+  } catch (axiosError) {
+    if (!axios.isAxiosError(axiosError)) {
+      throw axiosError
+    }
+
+    const body = axiosError.response?.data as ApiErrorBody | undefined
+
+    // Komponen form dapat membaca status HTTP dan error untuk setiap field.
+    throw new ApiError(
+      body?.message ?? 'Permintaan belum berhasil. Coba lagi, ya.',
+      axiosError.response?.status,
+      body?.errors,
+    )
+  }
+}
+
+export async function login(email: string, password: string) {
+  // Laravel memberi cookie CSRF sebelum menerima request yang mengubah data.
+  await request<void>('/sanctum/csrf-cookie')
+
+  return request<ApiEnvelope<User>>('/api/login', {
+    method: 'POST',
+    data: { email, password },
+  })
+}
+
+export function getMe() {
+  return request<ApiEnvelope<User>>('/api/me')
+}
+
+export function logout() {
+  return request<void>('/api/logout', { method: 'POST' })
+}
+
+export function createWorkspace(name: string) {
+  return request<unknown>('/api/workspaces', {
+    method: 'POST',
+    data: { name },
+  })
+}
+
+export function createTask(workspaceId: number, projectId: number, data: unknown) {
+  return request<unknown>(`/api/workspaces/${workspaceId}/projects/${projectId}/tasks`, {
+    method: 'POST',
+    data,
+  })
+}
+
+export interface Task {
+  id: number
+  title: string
+  status: string
+  assignee?: { name: string } | null
+}
+
+export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {
+  return request<ApiEnvelope<Task[]>>(`/api/workspaces/${workspaceId}/tasks`, { params })
+}
+
+export { api, request }
