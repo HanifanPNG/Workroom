@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createProject, createTask, getProjects, getTasks, updateTaskAssignee, updateTaskStatus, type NewTask, type Project, type Task, type TaskStatus, type User } from '@/api/client'
+import { createProject, createTask, getProjects, getTasks, updateTaskAssignee, updateTaskDetails, updateTaskStatus, type NewTask, type Project, type Task, type TaskDetailsInput, type TaskStatus, type User } from '@/api/client'
 import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 
 interface DashboardProps {
@@ -126,6 +126,17 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       : current)
   }
 
+  const handleDetailsChange = async (taskId: number, details: TaskDetailsInput) => {
+    if (workspaceId === null || (workspace?.role !== 'owner' && result?.tasks.find((task) => task.id === taskId)?.creator?.id !== user.id)) {
+      throw new Error('Hanya owner atau pembuat task yang dapat mengubah detail.')
+    }
+
+    const updated = await updateTaskDetails(workspaceId, taskId, details)
+    setResult((current) => current?.workspaceId === workspaceId
+      ? { ...current, tasks: current.tasks.map((task) => task.id === taskId ? updated.data : task) }
+      : current)
+  }
+
   const handleCreateProject = async (name: string, description: string) => {
     if (workspaceId === null || workspace?.role !== 'owner') {
       throw new Error('Hanya owner workspace yang dapat membuat project.')
@@ -171,6 +182,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       onRefresh={refreshTasks}
       onUpdateTaskStatus={handleStatusChange}
       onUpdateTaskAssignee={handleAssigneeChange}
+      onUpdateTaskDetails={handleDetailsChange}
       onCreateProject={handleCreateProject}
       onCreateTask={handleCreateTask}
       onLogout={handleLogout}

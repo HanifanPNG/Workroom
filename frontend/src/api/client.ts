@@ -137,6 +137,8 @@ export interface NewTask {
   due_date: string | null
 }
 
+export type TaskDetailsInput = Pick<NewTask, 'title' | 'description' | 'due_date'>
+
 export function createTask(workspaceId: number, projectId: number, data: NewTask) {
   return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/projects/${projectId}/tasks`, {
     method: 'POST',
@@ -206,6 +208,13 @@ export function updateTaskAssignee(workspaceId: number, taskId: number, assignee
   return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/assignee`, {
     method: 'PATCH',
     data: { assignee_id: assigneeId },
+  })
+}
+
+export function updateTaskDetails(workspaceId: number, taskId: number, details: TaskDetailsInput) {
+  return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/details`, {
+    method: 'PATCH',
+    data: details,
   })
 }
 

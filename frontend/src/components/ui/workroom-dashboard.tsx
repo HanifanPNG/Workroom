@@ -26,6 +26,7 @@ import {
   LoaderCircle,
   LogOut,
   Moon,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -35,7 +36,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { NewTask, Project, Task, TaskStatus, User, Workspace } from '@/api/client'
+import type { NewTask, Project, Task, TaskDetailsInput, TaskStatus, User, Workspace } from '@/api/client'
 import logo from '@/assets/logo.png'
 import { cn } from '@/lib/utils'
 import './workroom-dashboard.css'
@@ -61,6 +62,7 @@ interface WorkroomDashboardProps {
   onRefresh: () => void
   onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onUpdateTaskAssignee: (taskId: number, assigneeId: number) => Promise<void>
+  onUpdateTaskDetails: (taskId: number, details: TaskDetailsInput) => Promise<void>
   onCreateProject: (name: string, description: string) => Promise<void>
   onCreateTask: (projectId: number, task: NewTask) => Promise<void>
   onLogout: () => void
@@ -186,14 +188,16 @@ function formatTaskDate(value: string | null | undefined) {
     : new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(date)
 }
 
-function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onUpdateStatus, onUpdateAssignee }: {
+function TaskDetails({ task, currentUserId, workspaceId, canAssign, canEdit, onClose, onUpdateStatus, onUpdateAssignee, onUpdateDetails }: {
   task: Task
   currentUserId: number
   workspaceId: number
   canAssign: boolean
+  canEdit: boolean
   onClose: () => void
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onUpdateAssignee: (taskId: number, assigneeId: number) => Promise<void>
+  onUpdateDetails: (taskId: number, details: TaskDetailsInput) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -206,10 +210,17 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
   const [isAssigning, setIsAssigning] = useState(false)
   const [assignError, setAssignError] = useState('')
   const [assignMessage, setAssignMessage] = useState('')
+  const [editingDetails, setEditingDetails] = useState(false)
+  const [draftTitle, setDraftTitle] = useState(task.title)
+  const [draftDescription, setDraftDescription] = useState(task.description ?? '')
+  const [draftDueDate, setDraftDueDate] = useState(task.due_date?.slice(0, 10) ?? '')
+  const [detailsSaving, setDetailsSaving] = useState(false)
+  const [detailsError, setDetailsError] = useState('')
+  const [detailsMessage, setDetailsMessage] = useState('')
   const canUpdateStatus = task.assignee?.id === currentUserId
 
   const changeStatus = async (status: TaskStatus) => {
-    if (!canUpdateStatus || isSaving || isAssigning || status === task.status) return
+    if (!canUpdateStatus || isSaving || isAssigning || detailsSaving || status === task.status) return
     setIsSaving(true)
     setSaveError('')
     try {
@@ -222,7 +233,7 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
   }
 
   const changeAssignee = async () => {
-    if (!canAssign || !selectedAssigneeId || isAssigning || isSaving || selectedAssigneeId === task.assignee?.id) return
+    if (!canAssign || !selectedAssigneeId || isAssigning || isSaving || detailsSaving || selectedAssigneeId === task.assignee?.id) return
     setIsAssigning(true)
     setAssignError('')
     setAssignMessage('')
@@ -233,6 +244,40 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
       setAssignError(error instanceof Error ? error.message : 'Penanggung jawab belum berhasil disimpan.')
     } finally {
       setIsAssigning(false)
+    }
+  }
+
+  const cancelEditing = () => {
+    setEditingDetails(false)
+    setDraftTitle(task.title)
+    setDraftDescription(task.description ?? '')
+    setDraftDueDate(task.due_date?.slice(0, 10) ?? '')
+    setDetailsError('')
+  }
+
+  const saveDetails = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!canEdit || detailsSaving || isSaving || isAssigning) return
+    if (!draftTitle.trim()) {
+      setDetailsError('Isi judul task terlebih dahulu.')
+      return
+    }
+
+    setDetailsSaving(true)
+    setDetailsError('')
+    setDetailsMessage('')
+    try {
+      await onUpdateDetails(task.id, {
+        title: draftTitle.trim(),
+        description: draftDescription.trim() || null,
+        due_date: draftDueDate || null,
+      })
+      setEditingDetails(false)
+      setDetailsMessage('Detail task berhasil diperbarui.')
+    } catch (error) {
+      setDetailsError(error instanceof Error ? error.message : 'Detail task belum berhasil disimpan.')
+    } finally {
+      setDetailsSaving(false)
     }
   }
 
@@ -275,6 +320,20 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
           <p className="mb-2 text-xs font-medium text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'}</p>
           <h2 id="wr-task-title" className="text-xl font-semibold leading-snug">{task.title}</h2>
         </div>
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => {
+              if (editingDetails) cancelEditing()
+              else { setEditingDetails(true); setDetailsMessage('') }
+            }}
+            disabled={detailsSaving || isSaving || isAssigning}
+            aria-expanded={editingDetails}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[var(--wr-control)] px-3 text-xs font-semibold hover:bg-[var(--wr-hover)] disabled:opacity-60"
+          >
+            <Pencil aria-hidden="true" size={14} /> {editingDetails ? 'Batal' : 'Edit'}
+          </button>
+        )}
         <button type="button" autoFocus onClick={onClose} aria-label="Tutup detail task" className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)]">
           <X aria-hidden="true" size={18} />
         </button>
@@ -291,7 +350,7 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
                     type="button"
                     onClick={() => changeStatus(option.id as TaskStatus)}
                     aria-pressed={task.status === option.id}
-                    disabled={isSaving || isAssigning}
+                    disabled={isSaving || isAssigning || detailsSaving}
                     className={cn(
                       'rounded-full px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
                       task.status === option.id
@@ -327,6 +386,49 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
             {task.description || 'Belum ada deskripsi.'}
           </p>
         </section>
+        {detailsMessage && <p role="status" className="text-xs text-[var(--wr-link)]">{detailsMessage}</p>}
+        {canEdit && editingDetails && (
+          <form onSubmit={saveDetails} aria-label="Edit detail task" className="grid gap-4 border-t border-[var(--wr-line)] pt-5">
+            <label className="grid gap-1.5 text-xs font-semibold">
+              Judul task
+              <input
+                type="text"
+                value={draftTitle}
+                onChange={(event) => setDraftTitle(event.target.value)}
+                maxLength={160}
+                required
+                className="h-10 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-3 text-sm font-medium text-[var(--wr-text)]"
+              />
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold">
+              Deskripsi <span className="font-normal text-[var(--wr-faint)]">(opsional)</span>
+              <textarea
+                value={draftDescription}
+                onChange={(event) => setDraftDescription(event.target.value)}
+                maxLength={5000}
+                rows={3}
+                className="resize-y rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-3 py-2.5 text-sm font-medium text-[var(--wr-text)]"
+              />
+            </label>
+            <label className="grid gap-1.5 text-xs font-semibold">
+              Tenggat <span className="font-normal text-[var(--wr-faint)]">(opsional)</span>
+              <input
+                type="date"
+                value={draftDueDate}
+                onChange={(event) => setDraftDueDate(event.target.value)}
+                className="h-10 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-3 text-sm font-medium text-[var(--wr-text)]"
+              />
+            </label>
+            {detailsError && <p role="alert" className="text-xs text-[var(--wr-error-text)]">{detailsError}</p>}
+            <button
+              type="submit"
+              disabled={detailsSaving || isSaving || isAssigning}
+              className="h-10 justify-self-start rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60"
+            >
+              {detailsSaving ? 'Menyimpan…' : 'Simpan perubahan'}
+            </button>
+          </form>
+        )}
         {canAssign && (
           <section aria-label="Tetapkan penanggung jawab" className="border-t border-[var(--wr-line)] pt-5">
             <h3 className="text-xs font-semibold text-[var(--wr-muted)]">Tetapkan penanggung jawab</h3>
@@ -346,7 +448,7 @@ function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onU
               <button
                 type="button"
                 onClick={changeAssignee}
-                disabled={membersLoading || !!membersError || isAssigning || isSaving || !selectedAssigneeId || selectedAssigneeId === task.assignee?.id}
+                disabled={membersLoading || !!membersError || isAssigning || isSaving || detailsSaving || !selectedAssigneeId || selectedAssigneeId === task.assignee?.id}
                 className="h-10 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-50"
               >
                 {isAssigning ? 'Menyimpan…' : 'Simpan PJ'}
@@ -391,6 +493,7 @@ export default function WorkroomDashboard({
   onRefresh,
   onUpdateTaskStatus,
   onUpdateTaskAssignee,
+  onUpdateTaskDetails,
   onCreateProject,
   onCreateTask,
   onLogout,
@@ -1320,9 +1423,11 @@ export default function WorkroomDashboard({
           currentUserId={user.id}
           workspaceId={workspace.id}
           canAssign={workspace.role === 'owner'}
+          canEdit={workspace.role === 'owner' || selectedTask.creator?.id === user.id}
           onClose={() => setSelectedTaskId(null)}
           onUpdateStatus={onUpdateTaskStatus}
           onUpdateAssignee={onUpdateTaskAssignee}
+          onUpdateDetails={onUpdateTaskDetails}
         />
       )}
     </div>
