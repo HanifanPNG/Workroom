@@ -109,7 +109,7 @@ export function WorkroomHeader({ user, workspace, view, onNavigate }: {
     <header className="flex flex-wrap items-center gap-3 px-4 pt-5 pb-4 sm:px-7 lg:gap-5 lg:px-9 lg:pt-7 xl:px-11">
       <button type="button" onClick={() => onNavigate('overview')} className="flex min-w-0 items-center gap-2.5 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-[var(--wr-text)]" aria-label="Workroom, buka ringkasan">
         <span className="grid size-11 shrink-0 place-items-center rounded-[14px] bg-[var(--wr-text)]">
-          <img src={logo} alt="" className="size-9 object-contain" />
+          <img src={logo} alt="" className="wr-brand-logo size-9 object-contain" />
         </span>
         <span className="min-w-0">
           <span className="block truncate text-[17px] font-bold tracking-[-0.04em]">Workroom</span>
