@@ -4,6 +4,15 @@ export interface User {
   id: number
   name: string
   email: string
+  workspaces?: Workspace[]
+}
+
+export interface Workspace {
+  id: number
+  name: string
+  slug: string
+  plan: string
+  role: string
 }
 
 export interface ApiEnvelope<T> {
@@ -102,7 +111,11 @@ export interface Task {
   id: number
   title: string
   status: string
+  description?: string | null
+  due_date?: string | null
+  project?: { id: number; name: string }
   assignee?: { name: string } | null
+  created_at?: string | null
 }
 
 export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {

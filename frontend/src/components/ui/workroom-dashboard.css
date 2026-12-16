@@ -1,0 +1,129 @@
+.wr-dashboard {
+  --wr-bg: #e8edf0;
+  --wr-text: #14202a;
+  --wr-muted: #53616b;
+  --wr-faint: #64727b;
+  --wr-panel: rgb(255 255 255 / 75%);
+  --wr-line: rgb(20 32 42 / 8%);
+  --wr-rim: rgb(255 255 255 / 80%);
+  --wr-control: rgb(255 255 255 / 70%);
+  --wr-hover: #d6e8f5;
+  --wr-dock: #15232d;
+  --wr-dock-text: #fff;
+  --wr-dock-muted: #cbd5e1;
+  --wr-pill-text: #fff;
+  --wr-link: #245d7b;
+  --wr-meter: #1f4d6a;
+  --wr-meter-fill: #a7e1ca;
+  --wr-meter-track: rgb(255 255 255 / 17%);
+  --wr-tile-text: #14202a;
+  --wr-tile-muted: #33434d;
+  --wr-tile-sky: #a9d2f1;
+  --wr-tile-mint: #a7e1ca;
+  --wr-tile-lemon: #f1e08f;
+  --wr-tile-coral: #f6b4a3;
+  --wr-avatar: #d2e5ee;
+  --wr-avatar-text: #1b526d;
+  --wr-error: #fef2f2;
+  --wr-error-text: #991b1b;
+  --wr-error-border: #fecaca;
+  --wr-todo-bg: #f1f5f9;
+  --wr-todo-text: #475569;
+  --wr-progress-bg: #eff6ff;
+  --wr-progress-text: #1d4ed8;
+  --wr-done-bg: #ecfdf5;
+  --wr-done-text: #047857;
+  --wr-mesh:
+    radial-gradient(ellipse 54% 52% at 14% 8%, #bfdcf1 0%, transparent 78%),
+    radial-gradient(ellipse 62% 55% at 92% 88%, #bee3d5 0%, transparent 80%),
+    radial-gradient(ellipse 40% 42% at 78% 4%, #f1d7cf 0%, transparent 75%);
+  background: var(--wr-bg);
+  color: var(--wr-text);
+  color-scheme: light;
+}
+
+.wr-dashboard[data-theme="dark"] {
+  --wr-bg: #0c1216;
+  --wr-text: #e8eef1;
+  --wr-muted: #a7b3bb;
+  --wr-faint: #8d9aa3;
+  --wr-panel: rgb(255 255 255 / 6%);
+  --wr-line: rgb(255 255 255 / 9%);
+  --wr-rim: rgb(255 255 255 / 8%);
+  --wr-control: rgb(255 255 255 / 9%);
+  --wr-hover: rgb(121 182 227 / 16%);
+  --wr-dock: rgb(255 255 255 / 9%);
+  --wr-dock-text: #e8eef1;
+  --wr-dock-muted: #bac7d0;
+  --wr-pill-text: #0c1216;
+  --wr-link: #a9d2f1;
+  --wr-meter: #24597a;
+  --wr-meter-fill: #a7e1ca;
+  --wr-meter-track: rgb(255 255 255 / 15%);
+  --wr-tile-text: #e8eef1;
+  --wr-tile-muted: #c1ccd2;
+  --wr-tile-sky: #203e55;
+  --wr-tile-mint: #20433d;
+  --wr-tile-lemon: #49422a;
+  --wr-tile-coral: #513932;
+  --wr-avatar: #24506a;
+  --wr-avatar-text: #c5e6f7;
+  --wr-error: rgb(127 29 29 / 25%);
+  --wr-error-text: #fecaca;
+  --wr-error-border: rgb(248 113 113 / 25%);
+  --wr-todo-bg: rgb(148 163 184 / 16%);
+  --wr-todo-text: #cbd5e1;
+  --wr-progress-bg: rgb(96 165 250 / 15%);
+  --wr-progress-text: #a9d2f1;
+  --wr-done-bg: rgb(111 211 176 / 14%);
+  --wr-done-text: #8be0bb;
+  --wr-mesh:
+    radial-gradient(ellipse 54% 52% at 14% 8%, rgb(70 140 200 / 26%) 0%, transparent 78%),
+    radial-gradient(ellipse 62% 55% at 92% 88%, rgb(46 160 128 / 18%) 0%, transparent 80%),
+    radial-gradient(ellipse 40% 42% at 78% 4%, rgb(230 120 95 / 12%) 0%, transparent 75%);
+  color-scheme: dark;
+}
+
+.wr-mesh {
+  background: var(--wr-mesh);
+}
+
+.wr-panel {
+  border: 1px solid var(--wr-rim);
+  border-radius: 22px;
+  background: var(--wr-panel);
+  box-shadow: inset 0 1px rgb(255 255 255 / 5%), 0 20px 42px -28px rgb(12 22 30 / 32%);
+  backdrop-filter: blur(18px);
+}
+
+.wr-tile {
+  color: var(--wr-tile-text);
+}
+
+.wr-tile-description {
+  color: var(--wr-tile-muted);
+}
+
+.wr-tile-sky { background: var(--wr-tile-sky); }
+.wr-tile-mint { background: var(--wr-tile-mint); }
+.wr-tile-lemon { background: var(--wr-tile-lemon); }
+.wr-tile-coral { background: var(--wr-tile-coral); }
+
+.wr-status-todo { background: var(--wr-todo-bg); color: var(--wr-todo-text); }
+.wr-status-progress { background: var(--wr-progress-bg); color: var(--wr-progress-text); }
+.wr-status-done { background: var(--wr-done-bg); color: var(--wr-done-text); }
+
+.wr-workspace-sky { background: var(--wr-tile-sky); color: var(--wr-tile-text); }
+.wr-workspace-mint { background: var(--wr-tile-mint); color: var(--wr-tile-text); }
+.wr-workspace-lemon { background: var(--wr-tile-lemon); color: var(--wr-tile-text); }
+
+.wr-dashboard :is(button, input, select):focus-visible {
+  outline: 2px solid var(--wr-text);
+  outline-offset: 2px;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
