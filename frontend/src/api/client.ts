@@ -114,7 +114,7 @@ export interface Task {
   description?: string | null
   due_date?: string | null
   project?: { id: number; name: string }
-  assignee?: { name: string } | null
+  assignee?: { id: number; name: string } | null
   created_at?: string | null
 }
 

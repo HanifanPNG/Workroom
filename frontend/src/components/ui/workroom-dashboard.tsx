@@ -27,6 +27,7 @@ import './workroom-dashboard.css'
 
 type View = 'overview' | 'tasks' | 'workspaces'
 type TaskFilter = 'all' | 'todo' | 'in_progress' | 'done'
+type TaskScope = 'all' | 'mine'
 
 interface WorkroomDashboardProps {
   user: User
@@ -148,6 +149,7 @@ export default function WorkroomDashboard({
 }: WorkroomDashboardProps) {
   const [view, setView] = useState<View>('overview')
   const [filter, setFilter] = useState<TaskFilter>('all')
+  const [taskScope, setTaskScope] = useState<TaskScope>('all')
   const [query, setQuery] = useState('')
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -166,7 +168,9 @@ export default function WorkroomDashboard({
     done: tasks.filter((task) => task.status === 'done').length,
   }
   const rate = tasks.length ? Math.round((counts.done / tasks.length) * 100) : 0
+  const myTaskCount = tasks.filter((task) => task.assignee?.id === user.id).length
   const shownTasks = tasks.filter((task) =>
+    (taskScope === 'all' || task.assignee?.id === user.id) &&
     (filter === 'all' || task.status === filter) &&
     `${task.title} ${task.project?.name ?? ''} ${task.assignee?.name ?? ''}`
       .toLocaleLowerCase('id-ID')
@@ -490,7 +494,7 @@ export default function WorkroomDashboard({
                     <div>
                       <h2 className="text-[16px] font-semibold">Pekerjaan tim</h2>
                       <p className="mt-1 text-xs text-[var(--wr-faint)]">
-                        {workspace ? `${workspace.name} · ${hasData ? tasks.length : '—'} task` : 'Pilih workspace untuk melihat task'}
+                        {workspace ? `${workspace.name} · ${hasData ? (taskScope === 'mine' ? myTaskCount : tasks.length) : '—'} task` : 'Pilih workspace untuk melihat task'}
                       </p>
                     </div>
                     <label className="relative w-full sm:w-60">
@@ -504,6 +508,28 @@ export default function WorkroomDashboard({
                         className="h-10 w-full rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] ps-9 pe-3 text-[13px] text-[var(--wr-text)] placeholder:text-[var(--wr-faint)] outline-none focus:border-[var(--wr-link)]"
                       />
                     </label>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6" role="group" aria-label="Pemilik task">
+                    {([
+                      { id: 'all', label: 'Semua Task', count: tasks.length },
+                      { id: 'mine', label: 'Task Saya', count: myTaskCount },
+                    ] as const).map((scope) => (
+                      <button
+                        key={scope.id}
+                        type="button"
+                        onClick={() => setTaskScope(scope.id)}
+                        aria-pressed={taskScope === scope.id}
+                        className={cn(
+                          'inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition-colors',
+                          taskScope === scope.id
+                            ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]'
+                            : 'bg-[var(--wr-control)] text-[var(--wr-muted)] hover:bg-[var(--wr-hover)]',
+                        )}
+                      >
+                        {scope.label}
+                        <span className="text-[11px] tabular-nums opacity-75">{hasData ? scope.count : '—'}</span>
+                      </button>
+                    ))}
                   </div>
                   <div className="flex gap-2 overflow-x-auto p-4 sm:px-6" role="group" aria-label="Filter status task">
                     {filters.map((item) => (
@@ -530,7 +556,16 @@ export default function WorkroomDashboard({
                       {workspaces.length ? 'Task belum dapat ditampilkan.' : 'Belum ada workspace untuk menampilkan task.'}
                     </p>
                   ) : (
-                    <TaskRows tasks={shownTasks} emptyText={tasks.length ? 'Tidak ada task yang cocok dengan filter.' : 'Belum ada task di workspace ini.'} />
+                    <TaskRows
+                      tasks={shownTasks}
+                      emptyText={
+                        taskScope === 'mine' && myTaskCount === 0
+                          ? 'Belum ada task yang ditugaskan kepadamu di workspace ini.'
+                          : tasks.length === 0
+                            ? 'Belum ada task di workspace ini.'
+                            : 'Tidak ada task yang cocok dengan filter atau pencarian.'
+                      }
+                    />
                   )}
                 </section>
               )}
