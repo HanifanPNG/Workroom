@@ -5,6 +5,7 @@ import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 interface DashboardProps {
   user: User
   onLogout: () => Promise<void>
+  onRefreshUser: () => Promise<User>
 }
 
 interface TaskResult {
@@ -12,7 +13,7 @@ interface TaskResult {
   tasks: Task[]
 }
 
-export default function Dashboard({ user, onLogout }: DashboardProps) {
+export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardProps) {
   const workspaces = user.workspaces ?? []
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(
     workspaces[0]?.id ?? null,
@@ -100,6 +101,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       onRefresh={refreshTasks}
       onUpdateTaskStatus={handleStatusChange}
       onLogout={handleLogout}
+      onRefreshUser={onRefreshUser}
     />
   )
 }

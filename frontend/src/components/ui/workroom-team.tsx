@@ -1,0 +1,178 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Check, LoaderCircle, Mail, RefreshCw, UsersRound } from 'lucide-react'
+import {
+  getWorkspaceTeam,
+  inviteWorkspaceMember,
+  type Workspace,
+  type WorkspaceTeam,
+} from '@/api/client'
+
+interface WorkroomTeamProps {
+  workspace: Workspace | undefined
+  workspaces: Workspace[]
+  teamCache: Map<number, WorkspaceTeam>
+  onSelectWorkspace: (id: number) => void
+}
+
+export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelectWorkspace }: WorkroomTeamProps) {
+  const [team, setTeam] = useState<WorkspaceTeam | null>(() => workspace ? teamCache.get(workspace.id) ?? null : null)
+  const [loading, setLoading] = useState(() => workspace !== undefined && !teamCache.has(workspace.id))
+  const [reload, setReload] = useState(0)
+  const [error, setError] = useState('')
+  const [email, setEmail] = useState('')
+  const [inviteError, setInviteError] = useState('')
+  const [success, setSuccess] = useState('')
+  const [sending, setSending] = useState(false)
+  const workspaceId = workspace?.id
+
+  useEffect(() => {
+    if (workspaceId === undefined) return
+    if (reload === 0 && teamCache.has(workspaceId)) return
+    let active = true
+    getWorkspaceTeam(workspaceId)
+      .then((response) => {
+        if (!active) return
+        teamCache.set(workspaceId, response.data)
+        setTeam(response.data)
+        setError('')
+      })
+      .catch((reason: unknown) => {
+        if (active) setError(reason instanceof Error ? reason.message : 'Tim belum dapat dimuat.')
+      })
+      .finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [workspaceId, reload, teamCache])
+
+  const sendInvite = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!workspace || workspace.role !== 'owner' || sending) return
+    setSending(true)
+    setInviteError('')
+    setSuccess('')
+    try {
+      await inviteWorkspaceMember(workspace.id, email.trim())
+      setEmail('')
+      setSuccess('Undangan terkirim. Penerima dapat menyetujuinya dari menu Notifikasi.')
+      setReload((value) => value + 1)
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : 'Undangan belum berhasil dikirim.')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <section className="wr-panel p-5 sm:p-6" aria-label="Tim workspace">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Tim workspace</h2>
+            <p className="mt-1 text-xs text-[var(--wr-faint)]">Anggota yang sudah bergabung di workspace aktif.</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label htmlFor="team-workspace" className="sr-only">Pilih workspace tim</label>
+            <select
+              id="team-workspace"
+              value={workspace?.id ?? ''}
+              onChange={(event) => {
+                setTeam(null)
+                setLoading(true)
+                setError('')
+                setSuccess('')
+                setInviteError('')
+                onSelectWorkspace(Number(event.target.value))
+              }}
+              disabled={!workspaces.length}
+              className="h-10 max-w-48 rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] px-3 text-xs font-semibold text-[var(--wr-text)]"
+            >
+              {!workspaces.length && <option value="">Belum ada workspace</option>}
+              {workspaces.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+            </select>
+            <button
+              type="button"
+              onClick={() => { setLoading(true); setReload((value) => value + 1) }}
+              disabled={!workspace || loading}
+              aria-label="Muat ulang tim"
+              title="Muat ulang tim"
+              className="grid size-10 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)] disabled:opacity-50"
+            >
+              <RefreshCw aria-hidden="true" size={16} />
+            </button>
+          </div>
+        </div>
+        {error && <p role="alert" className="mt-5 text-sm text-[var(--wr-error-text)]">{error}</p>}
+        {!workspace ? (
+          <p className="mt-6 text-sm text-[var(--wr-faint)]">Bergabung ke workspace untuk melihat timnya.</p>
+        ) : loading && !team ? (
+          <p className="flex min-h-36 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]">
+            <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat tim…
+          </p>
+        ) : team ? (
+          <ul className="mt-6 divide-y divide-[var(--wr-line)]">
+            {team.members.map((member) => (
+              <li key={member.id} className="flex items-center gap-3 py-3.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-avatar)] text-xs font-bold text-[var(--wr-avatar-text)]">
+                  {member.name.charAt(0).toUpperCase()}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{member.name}</span>
+                  <span className="block truncate text-xs text-[var(--wr-faint)]">{member.email}</span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold capitalize text-[var(--wr-muted)]">
+                  {member.role === 'owner' ? 'Owner' : 'Member'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      {workspace?.role === 'owner' && (
+        <section className="wr-panel p-5 sm:p-6" aria-label="Undang anggota">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-[var(--wr-hover)] text-[var(--wr-link)]">
+              <UsersRound aria-hidden="true" size={19} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold">Undang anggota</h2>
+              <p className="mt-1 text-xs leading-5 text-[var(--wr-faint)]">
+                Undang akun Workroom yang sudah terdaftar. Mereka bergabung ke workspace setelah menerima undangan di Notifikasi.
+              </p>
+            </div>
+          </div>
+          <form onSubmit={sendInvite} className="mt-5 flex flex-wrap gap-2">
+            <label htmlFor="team-invite-email" className="sr-only">Email anggota</label>
+            <input
+              id="team-invite-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              required
+              placeholder="anggota@contoh.com"
+              autoComplete="email"
+              className="h-10 min-w-0 flex-1 basis-52 rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 text-sm text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
+            />
+            <button type="submit" disabled={sending} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
+              <Mail aria-hidden="true" size={16} /> {sending ? 'Mengirim…' : 'Kirim undangan'}
+            </button>
+          </form>
+          {inviteError && <p role="alert" className="mt-3 text-xs text-[var(--wr-error-text)]">{inviteError}</p>}
+          {success && <p role="status" className="mt-3 flex items-center gap-1 text-xs text-[var(--wr-link)]"><Check aria-hidden="true" size={14} />{success}</p>}
+          {team && team.invitations.length > 0 && (
+            <div className="mt-6 border-t border-[var(--wr-line)] pt-5">
+              <h3 className="text-sm font-semibold">Menunggu persetujuan</h3>
+              <ul className="mt-3 grid gap-2">
+                {team.invitations.map((invitation) => (
+                  <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--wr-control)] px-4 py-3 text-xs">
+                    <span className="break-all font-semibold">{invitation.email}</span>
+                    <span className="text-[var(--wr-faint)]">Berlaku sampai {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(invitation.expires_at))}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

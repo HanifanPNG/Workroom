@@ -1,14 +1,23 @@
 "use client"
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
+  acceptWorkspaceInvitation,
+  getPendingInvitations,
+  type IncomingInvitation,
+  type WorkspaceTeam,
+} from '@/api/client'
+import WorkroomTeam from '@/components/ui/workroom-team'
+import {
   ArrowRight,
+  Bell,
   Check,
   CheckCheck,
   ChevronDown,
   Circle,
   Clock3,
+  FolderKanban,
   LayoutGrid,
   ListTodo,
   LoaderCircle,
@@ -16,6 +25,7 @@ import {
   Moon,
   RefreshCw,
   Search,
+  Settings2,
   Sun,
   UsersRound,
   X,
@@ -26,7 +36,7 @@ import logo from '@/assets/logo.png'
 import { cn } from '@/lib/utils'
 import './workroom-dashboard.css'
 
-type View = 'overview' | 'tasks' | 'workspaces'
+type View = 'overview' | 'projects' | 'tasks' | 'workspaces' | 'settings' | 'notifications'
 type TaskFilter = 'all' | 'todo' | 'in_progress' | 'done'
 type TaskScope = 'all' | 'mine'
 
@@ -44,13 +54,29 @@ interface WorkroomDashboardProps {
   onRefresh: () => void
   onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onLogout: () => void
+  onRefreshUser: () => Promise<User>
 }
 
-const pages: { id: View; label: string; icon: LucideIcon }[] = [
-  { id: 'overview', label: 'Ringkasan', icon: LayoutGrid },
-  { id: 'tasks', label: 'Task', icon: ListTodo },
-  { id: 'workspaces', label: 'Workspace', icon: UsersRound },
+const topPages: { id: View; label: string }[] = [
+  { id: 'overview', label: 'Dashboard' },
+  { id: 'projects', label: 'Project' },
+  { id: 'tasks', label: 'Task' },
 ]
+
+const dockPages: { id: View; label: string; icon: LucideIcon }[] = [
+  { id: 'overview', label: 'Dashboard', icon: LayoutGrid },
+  { id: 'workspaces', label: 'Workspaces', icon: UsersRound },
+  { id: 'settings', label: 'Settings', icon: Settings2 },
+]
+
+const titles: Record<View, string> = {
+  overview: 'Dashboard',
+  projects: 'Project',
+  tasks: 'Task',
+  workspaces: 'Workspaces',
+  settings: 'Settings',
+  notifications: 'Notifikasi',
+}
 
 const filters: { id: TaskFilter; label: string }[] = [
   { id: 'all', label: 'Semua' },
@@ -271,11 +297,21 @@ export default function WorkroomDashboard({
   onRefresh,
   onUpdateTaskStatus,
   onLogout,
+  onRefreshUser,
 }: WorkroomDashboardProps) {
   const [view, setView] = useState<View>('overview')
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'team'>('profile')
+  const [invitations, setInvitations] = useState<IncomingInvitation[]>([])
+  const [invitationReload, setInvitationReload] = useState(0)
+  const [invitationsLoading, setInvitationsLoading] = useState(true)
+  const [invitationError, setInvitationError] = useState('')
+  const [invitationMessage, setInvitationMessage] = useState('')
+  const [acceptingId, setAcceptingId] = useState<number | null>(null)
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [taskScope, setTaskScope] = useState<TaskScope>('all')
+  const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
   const [query, setQuery] = useState('')
+  const [now, setNow] = useState(() => Date.now())
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     try {
@@ -285,8 +321,50 @@ export default function WorkroomDashboard({
     }
   })
   const rootRef = useRef<HTMLDivElement>(null)
+  const teamCache = useMemo(() => new Map<number, WorkspaceTeam>(), [])
   const transitioning = useRef(false)
   const reduceMotion = useReducedMotion()
+  const notificationsOpen = view === 'notifications'
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(interval)
+  }, [])
+  useEffect(() => {
+    let active = true
+    getPendingInvitations()
+      .then((response) => {
+        if (active) {
+          setInvitations(response.data)
+          setInvitationError('')
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) setInvitationError(reason instanceof Error ? reason.message : 'Undangan belum dapat dimuat.')
+      })
+      .finally(() => { if (active) setInvitationsLoading(false) })
+    return () => { active = false }
+  }, [notificationsOpen, invitationReload])
+
+  const acceptInvitation = async (id: number) => {
+    if (acceptingId !== null) return
+    setAcceptingId(id)
+    setInvitationError('')
+    setInvitationMessage('')
+    try {
+      await acceptWorkspaceInvitation(id)
+      setInvitations((current) => current.filter((invitation) => invitation.id !== id))
+      setInvitationMessage('Undangan diterima. Workspace baru sudah tersedia di menu Workspaces.')
+      try {
+        await onRefreshUser()
+      } catch {
+        setInvitationMessage('Undangan diterima, tetapi daftar workspace belum diperbarui. Muat ulang halaman.')
+      }
+    } catch (reason) {
+      setInvitationError(reason instanceof Error ? reason.message : 'Undangan belum berhasil diterima.')
+    } finally {
+      setAcceptingId(null)
+    }
+  }
   const firstName = user.name.trim().split(/\s+/)[0] || user.name
   const counts = {
     todo: tasks.filter((task) => task.status === 'todo').length,
@@ -295,7 +373,22 @@ export default function WorkroomDashboard({
   }
   const rate = tasks.length ? Math.round((counts.done / tasks.length) * 100) : 0
   const myTaskCount = tasks.filter((task) => task.assignee?.id === user.id).length
+  const projects = [...tasks.reduce((groups, task) => {
+    if (!task.project) return groups
+    const project = groups.get(task.project.id) ?? { id: task.project.id, name: task.project.name, tasks: [] as Task[] }
+    project.tasks.push(task)
+    groups.set(project.id, project)
+    return groups
+  }, new Map<number, { id: number; name: string; tasks: Task[] }>()).values()]
+  const reminders = tasks
+    .filter((task) => task.assignee?.id === user.id && task.status !== 'done' && task.due_date)
+    .filter((task) => {
+      const due = new Date(task.due_date ?? '').getTime()
+      return Number.isFinite(due) && due <= now + 7 * 24 * 60 * 60 * 1000
+    })
+    .sort((a, b) => new Date(a.due_date ?? '').getTime() - new Date(b.due_date ?? '').getTime())
   const shownTasks = tasks.filter((task) =>
+    (selectedProjectId === null || task.project?.id === selectedProjectId) &&
     (taskScope === 'all' || task.assignee?.id === user.id) &&
     (filter === 'all' || task.status === filter) &&
     `${task.title} ${task.project?.name ?? ''} ${task.assignee?.name ?? ''}`
@@ -303,9 +396,18 @@ export default function WorkroomDashboard({
       .includes(query.trim().toLocaleLowerCase('id-ID')),
   )
   const selectedTask = hasData ? tasks.find((task) => task.id === selectedTaskId) : undefined
-  const title = pages.find((page) => page.id === view)?.label ?? 'Ringkasan'
+  const title = titles[view]
 
-  const navigate = (next: View) => {
+  const navigate = (next: View, projectId: number | null = null) => {
+    if (projectId !== null) {
+      setTaskScope('all')
+      setFilter('all')
+      setQuery('')
+    }
+    if (next === 'notifications' && view !== 'notifications') {
+      setInvitationsLoading(true)
+    }
+    setSelectedProjectId(next === 'tasks' ? projectId : null)
     setView(next)
     window.scrollTo({ top: 0, behavior: reduceMotion ? 'instant' : 'smooth' })
   }
@@ -360,12 +462,12 @@ export default function WorkroomDashboard({
     <div ref={rootRef} data-theme={theme} className="wr-dashboard relative isolate min-h-[100svh] overflow-x-clip font-medium">
       <div className="wr-mesh pointer-events-none fixed inset-0 -z-10" />
       <div className="mx-auto w-full max-w-[1600px] lg:pl-[98px]">
-        {/* Dock stays visible on desktop and becomes bottom navigation on mobile. */}
+        {/* Workspace utilities live in the dock; content tabs live in the header. */}
         <nav
-          aria-label="Navigasi Workroom"
+          aria-label="Navigasi workspace"
           className="fixed inset-x-4 bottom-[max(12px,env(safe-area-inset-bottom))] z-30 mx-auto flex w-max max-w-[calc(100vw-32px)] items-center gap-1 rounded-full bg-[var(--wr-dock)] p-1.5 text-[var(--wr-dock-text)] shadow-[0_22px_38px_-18px_rgba(14,33,42,0.55)] lg:inset-x-auto lg:top-1/2 lg:bottom-auto lg:left-5 lg:-translate-y-1/2 lg:flex-col lg:p-2"
         >
-          {pages.map((page) => (
+          {dockPages.map((page) => (
             <button
               key={page.id}
               type="button"
@@ -394,12 +496,17 @@ export default function WorkroomDashboard({
           </button>
           <button
             type="button"
-            onClick={onLogout}
-            aria-label="Keluar"
-            title="Keluar"
-            className="flex size-11 items-center justify-center rounded-full text-[var(--wr-dock-muted)] transition-colors hover:bg-white/10 hover:text-[var(--wr-dock-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+            onClick={() => navigate('notifications')}
+            aria-label={invitations.length ? `Notifikasi, ${invitations.length} undangan workspace` : 'Notifikasi'}
+            aria-current={view === 'notifications' ? 'page' : undefined}
+            title="Notifikasi"
+            className={cn(
+              'relative flex size-11 items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white',
+              view === 'notifications' ? 'bg-white/20 text-[var(--wr-dock-text)]' : 'text-[var(--wr-dock-muted)] hover:bg-white/10 hover:text-[var(--wr-dock-text)]',
+            )}
           >
-            <LogOut aria-hidden="true" size={19} strokeWidth={1.8} />
+            <Bell aria-hidden="true" size={19} strokeWidth={1.8} />
+            {(reminders.length > 0 || invitations.length > 0) && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-[#a7e1ca]" />}
           </button>
         </nav>
 
@@ -421,16 +528,16 @@ export default function WorkroomDashboard({
             </span>
           </button>
 
-          <nav aria-label="Halaman dashboard" className="order-3 hidden w-full justify-center sm:flex lg:order-none lg:w-auto lg:flex-1">
-            <div className="flex rounded-full border border-[var(--wr-rim)] bg-[var(--wr-control)] p-1 shadow-[0_12px_30px_-22px_rgba(25,57,79,0.4)] backdrop-blur-xl">
-              {pages.map((page) => (
+          <nav aria-label="Halaman utama" className="order-3 flex w-full justify-center lg:order-none lg:w-auto lg:flex-1">
+            <div className="flex max-w-full overflow-x-auto rounded-full border border-[var(--wr-rim)] bg-[var(--wr-control)] p-1 shadow-[0_12px_30px_-22px_rgba(25,57,79,0.4)] backdrop-blur-xl">
+              {topPages.map((page) => (
                 <button
                   key={page.id}
                   type="button"
                   onClick={() => navigate(page.id)}
                   aria-current={view === page.id ? 'page' : undefined}
                   className={cn(
-                    'rounded-full px-4 py-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-text)] md:px-5',
+                    'shrink-0 rounded-full px-4 py-2.5 text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-text)] md:px-5',
                     view === page.id
                       ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)] shadow-[0_6px_12px_rgba(20,32,42,0.15)]'
                       : 'text-[var(--wr-muted)] hover:bg-[var(--wr-hover)] hover:text-[var(--wr-text)]',
@@ -455,19 +562,22 @@ export default function WorkroomDashboard({
         <main className="px-4 pb-28 sm:px-7 lg:px-9 lg:pb-12 xl:px-11">
           <div className="mb-5 flex flex-wrap items-center gap-3 sm:mb-7">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[var(--wr-muted)]">Workspace / {title}</p>
+              <p className="text-xs font-medium text-[var(--wr-muted)]">Workroom / {title}</p>
               <h1 className="mt-1 text-[30px] font-semibold leading-tight tracking-[-0.04em] sm:text-[36px]">
                 {view === 'overview' ? `Halo, ${firstName}.` : title}
               </h1>
               <p className="mt-1.5 text-[13px] text-[var(--wr-muted)]">
-                {view === 'overview'
-                  ? 'Semua yang timmu kerjakan, dalam satu pandangan.'
-                  : view === 'tasks'
-                    ? 'Cari dan pantau pekerjaan di workspace aktif.'
-                    : 'Pilih ruang kerja untuk melihat pekerjaan tim.'}
+                {({
+                  overview: 'Semua yang timmu kerjakan, dalam satu pandangan.',
+                  projects: 'Pantau proyek yang memiliki task di workspace aktif.',
+                  tasks: 'Cari dan pantau pekerjaan di workspace aktif.',
+                  workspaces: 'Pilih ruang kerja untuk melihat pekerjaan tim.',
+                   settings: 'Lihat profil dan kelola tim workspace.',
+                   notifications: 'Undangan workspace dan pengingat tenggat task.',
+                } satisfies Record<View, string>)[view]}
               </p>
             </div>
-            {view !== 'workspaces' && (
+            {view !== 'workspaces' && view !== 'settings' && (
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <label htmlFor="dashboard-workspace" className="sr-only">Pilih workspace</label>
                 <div className="relative">
@@ -509,7 +619,7 @@ export default function WorkroomDashboard({
               {logoutError}
             </p>
           )}
-          {loadError && view !== 'workspaces' && (
+          {loadError && view !== 'workspaces' && view !== 'settings' && (
             <p role="alert" className="mb-4 rounded-xl border border-[var(--wr-error-border)] bg-[var(--wr-error)] px-4 py-3 text-[13px] text-[var(--wr-error-text)]">
               {loadError}{' '}
               <button type="button" onClick={onRefresh} className="font-bold underline underline-offset-2">
@@ -615,6 +725,61 @@ export default function WorkroomDashboard({
                 )
               )}
 
+              {view === 'projects' && (
+                <section aria-label="Daftar project">
+                  {isLoading ? (
+                    <div className={cn(panel, 'flex min-h-52 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]')}>
+                      <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat project…
+                    </div>
+                  ) : !hasData ? (
+                    <p className={cn(panel, 'grid min-h-52 place-items-center px-5 text-center text-sm text-[var(--wr-faint)]')}>
+                      Project belum dapat ditampilkan.
+                    </p>
+                  ) : projects.length === 0 ? (
+                    <div className={cn(panel, 'grid min-h-52 place-content-center gap-2 p-7 text-center')}>
+                      <FolderKanban aria-hidden="true" className="mx-auto text-[var(--wr-faint)]" size={28} />
+                      <h2 className="font-semibold">Belum ada project dengan task</h2>
+                      <p className="text-xs text-[var(--wr-faint)]">Project akan muncul di sini setelah memiliki task.</p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      {projects.map((project, index) => {
+                        const completed = project.tasks.filter((task) => task.status === 'done').length
+                        const progress = Math.round(completed / project.tasks.length * 100)
+                        return (
+                          <article key={project.id} className={cn(panel, 'min-w-0 overflow-hidden')}>
+                            <button
+                              type="button"
+                              onClick={() => navigate('tasks', project.id)}
+                              aria-label={`Lihat task project ${project.name}`}
+                              className="flex h-full min-h-56 w-full flex-col p-5 text-left transition-colors hover:bg-[var(--wr-hover)] sm:p-6"
+                            >
+                              <span className={cn(
+                                'grid size-11 place-items-center rounded-[14px]',
+                                ['wr-workspace-sky', 'wr-workspace-mint', 'wr-workspace-lemon'][index % 3],
+                              )}>
+                                <FolderKanban aria-hidden="true" size={20} />
+                              </span>
+                              <span className="mt-5 block w-full truncate text-base font-semibold">{project.name}</span>
+                              <span className="mt-1 text-xs text-[var(--wr-faint)]">
+                                {project.tasks.length} task · {completed} selesai
+                              </span>
+                              <span className="mt-auto flex w-full items-center gap-3 pt-6 text-xs font-semibold">
+                                <span className="h-2 flex-1 overflow-hidden rounded-full bg-[var(--wr-line)]">
+                                  <span className="block h-full rounded-full bg-[var(--wr-link)]" style={{ width: `${progress}%` }} />
+                                </span>
+                                <span className="tabular-nums">{progress}%</span>
+                                <ArrowRight aria-hidden="true" size={15} className="text-[var(--wr-link)]" />
+                              </span>
+                            </button>
+                          </article>
+                        )
+                      })}
+                    </div>
+                  )}
+                </section>
+              )}
+
               {view === 'tasks' && (
                 <section className={cn(panel, 'overflow-hidden')}>
                   <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--wr-line)] p-5 sm:p-6">
@@ -636,6 +801,12 @@ export default function WorkroomDashboard({
                       />
                     </label>
                   </div>
+                  {selectedProjectId !== null && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wr-line)] px-5 py-3 text-xs text-[var(--wr-muted)] sm:px-6">
+                      <span>Project: <strong className="text-[var(--wr-text)]">{projects.find((project) => project.id === selectedProjectId)?.name ?? 'Dipilih'}</strong></span>
+                      <button type="button" onClick={() => setSelectedProjectId(null)} className="font-semibold text-[var(--wr-link)] hover:underline">Lihat semua task</button>
+                    </div>
+                  )}
                   <div className="flex flex-wrap items-center gap-2 px-4 pt-4 sm:px-6" role="group" aria-label="Pemilik task">
                     {([
                       { id: 'all', label: 'Semua Task', count: tasks.length },
@@ -748,6 +919,148 @@ export default function WorkroomDashboard({
                     </div>
                   )}
                 </section>
+              )}
+
+              {view === 'settings' && (
+                <div className="grid gap-4">
+                  <nav aria-label="Bagian settings">
+                    <div className="inline-flex rounded-full border border-[var(--wr-rim)] bg-[var(--wr-control)] p-1">
+                      {([
+                        { id: 'profile', label: 'Profile' },
+                        { id: 'team', label: 'Team' },
+                      ] as const).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setSettingsTab(tab.id)}
+                          aria-current={settingsTab === tab.id ? 'page' : undefined}
+                          className={cn(
+                            'rounded-full px-5 py-2.5 text-xs font-semibold transition-colors',
+                            settingsTab === tab.id
+                              ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]'
+                              : 'text-[var(--wr-muted)] hover:bg-[var(--wr-hover)]',
+                          )}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  </nav>
+                  {settingsTab === 'profile' ? (
+                    <section className={cn(panel, 'max-w-2xl p-5 sm:p-6')} aria-label="Profile">
+                      <h2 className="text-base font-semibold">Profile</h2>
+                      <p className="mt-1 text-xs text-[var(--wr-faint)]">Informasi akun dan peran di workspace aktif.</p>
+                      <dl className="mt-6 grid gap-5 text-sm sm:grid-cols-2">
+                        <div><dt className="text-xs text-[var(--wr-faint)]">Nama</dt><dd className="mt-1 font-semibold">{user.name}</dd></div>
+                        <div><dt className="text-xs text-[var(--wr-faint)]">Email</dt><dd className="mt-1 break-all font-semibold">{user.email}</dd></div>
+                        <div><dt className="text-xs text-[var(--wr-faint)]">Role</dt><dd className="mt-1 font-semibold">{workspace?.role === 'owner' ? 'Owner' : workspace ? 'Member' : 'Belum ada'}</dd></div>
+                        <div><dt className="text-xs text-[var(--wr-faint)]">Workspace aktif</dt><dd className="mt-1 font-semibold">{workspace?.name ?? 'Belum ada workspace'}</dd></div>
+                      </dl>
+                      <button
+                        type="button"
+                        onClick={onLogout}
+                        className="mt-8 inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] transition hover:opacity-80"
+                      >
+                        <LogOut aria-hidden="true" size={16} /> Keluar
+                      </button>
+                    </section>
+                  ) : (
+                    <WorkroomTeam key={workspace?.id ?? 'none'} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} />
+                  )}
+                </div>
+              )}
+
+              {view === 'notifications' && (
+                <div className="grid gap-4">
+                  <section className={cn(panel, 'p-5 sm:p-6')} aria-label="Undangan workspace">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h2 className="text-base font-semibold">Undangan workspace</h2>
+                        <p className="mt-1 text-xs text-[var(--wr-faint)]">Terima undangan untuk bergabung dan bekerja bersama tim.</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setInvitationsLoading(true); setInvitationReload((value) => value + 1) }}
+                        disabled={invitationsLoading}
+                        aria-label="Muat ulang undangan"
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)] disabled:opacity-50"
+                      >
+                        <RefreshCw aria-hidden="true" size={16} />
+                      </button>
+                    </div>
+                    {invitationError && <p role="alert" className="mt-4 text-xs text-[var(--wr-error-text)]">{invitationError}</p>}
+                    {invitationMessage && <p role="status" className="mt-4 text-xs text-[var(--wr-link)]">{invitationMessage}</p>}
+                    {invitationsLoading && !invitations.length ? (
+                      <p className="mt-5 flex items-center gap-2 text-xs text-[var(--wr-faint)]">
+                        <LoaderCircle aria-hidden="true" size={15} className="animate-spin motion-reduce:animate-none" /> Memuat undangan…
+                      </p>
+                    ) : invitations.length === 0 ? (
+                      <p className="mt-5 text-sm text-[var(--wr-faint)]">Belum ada undangan workspace.</p>
+                    ) : (
+                      <ul className="mt-5 grid gap-2">
+                        {invitations.map((invitation) => (
+                          <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[var(--wr-control)] p-4">
+                            <span>
+                              <span className="block text-sm font-semibold">{invitation.workspace.name}</span>
+                              <span className="mt-1 block text-xs text-[var(--wr-faint)]">
+                                Berlaku sampai {formatTaskDate(invitation.expires_at)}
+                              </span>
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => acceptInvitation(invitation.id)}
+                              disabled={acceptingId !== null}
+                              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60"
+                            >
+                              <Check aria-hidden="true" size={14} />
+                              {acceptingId === invitation.id ? 'Menerima…' : 'Terima'}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                  <section className={cn(panel, 'overflow-hidden')} aria-label="Pengingat tenggat">
+                  <div className="border-b border-[var(--wr-line)] px-5 py-4 sm:px-6">
+                    <h2 className="text-base font-semibold">Pengingat tenggat</h2>
+                    <p className="mt-1 text-xs text-[var(--wr-faint)]">
+                      Task milikmu yang belum selesai dan jatuh tempo dalam 7 hari atau sudah lewat.
+                    </p>
+                  </div>
+                  {isLoading ? (
+                    <div className="flex min-h-44 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]">
+                      <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat pengingat…
+                    </div>
+                  ) : !hasData ? (
+                    <p className="grid min-h-44 place-items-center px-5 text-center text-sm text-[var(--wr-faint)]">Pengingat belum dapat ditampilkan.</p>
+                  ) : reminders.length === 0 ? (
+                    <p className="grid min-h-44 place-items-center px-5 text-center text-sm text-[var(--wr-faint)]">Tidak ada task dengan tenggat dekat di workspace ini.</p>
+                  ) : (
+                    <ul className="divide-y divide-[var(--wr-line)]">
+                      {reminders.map((task) => (
+                        <li key={task.id}>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedTaskId(task.id)}
+                            className="flex w-full flex-wrap items-center justify-between gap-3 px-5 py-4 text-left hover:bg-[var(--wr-hover)] sm:px-6"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-semibold">{task.title}</span>
+                              <span className="mt-1 block text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'}</span>
+                            </span>
+                            <span className={cn(
+                              'text-xs font-semibold',
+                              new Date(task.due_date ?? '').getTime() < now ? 'text-[var(--wr-error-text)]' : 'text-[var(--wr-link)]',
+                            )}>
+                              {formatTaskDate(task.due_date)}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  </section>
+                </div>
               )}
             </motion.div>
           </AnimatePresence>

@@ -5,7 +5,7 @@ import { useAuth } from '@/auth/useAuth'
 const Dashboard = lazy(() => import('@/features/dashboard/Dashboard'))
 
 function App() {
-  const { user, loading, login, logout } = useAuth()
+  const { user, loading, login, logout, refreshUser } = useAuth()
 
   const handleLogin = async ({ email, password }: LoginData) => {
     // AuthContext menangani cookie session; form hanya mengirim input pengguna.
@@ -35,7 +35,7 @@ function App() {
         Memuat dashboard…
       </main>
     }>
-      <Dashboard user={user} onLogout={logout} />
+      <Dashboard user={user} onLogout={logout} onRefreshUser={refreshUser} />
     </Suspense>
   )
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceController;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     // Pagar pertama: semua route di grup ini hanya untuk user yang sudah login.
     Route::get('/me', [AuthController::class, 'me']);
     Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/invitations', [InvitationController::class, 'pending']);
+    Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept']);
 
     // Workspace belum ada saat dibuat, jadi belum mungkin memeriksa membership.
     Route::post('/workspaces', [WorkspaceController::class, 'store']);
@@ -23,6 +26,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->group(function (): void {
             Route::get('/', [WorkspaceController::class, 'show']);
             Route::get('/tasks', [TaskController::class, 'index']);
+            Route::get('/team', [InvitationController::class, 'team']);
+            Route::post('/invitations', [InvitationController::class, 'store']);
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);
 
             // Controller tetap memeriksa bahwa project benar-benar milik workspace ini.

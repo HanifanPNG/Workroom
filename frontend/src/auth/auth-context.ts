@@ -6,6 +6,7 @@ export interface AuthContextValue {
   loading: boolean
   login: (email: string, password: string) => Promise<User>
   logout: () => Promise<void>
+  refreshUser: () => Promise<User>
   isAuthenticated: boolean
 }
 

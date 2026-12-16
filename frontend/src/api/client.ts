@@ -15,6 +15,30 @@ export interface Workspace {
   role: string
 }
 
+export interface TeamMember {
+  id: number
+  name: string
+  email: string
+  role: string
+}
+
+export interface TeamInvitation {
+  id: number
+  email: string
+  expires_at: string
+}
+
+export interface WorkspaceTeam {
+  members: TeamMember[]
+  invitations: TeamInvitation[]
+}
+
+export interface IncomingInvitation {
+  id: number
+  workspace: { id: number; name: string }
+  expires_at: string
+}
+
 export interface ApiEnvelope<T> {
   data: T
   message?: string
@@ -124,6 +148,27 @@ export interface Task {
 
 export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {
   return request<ApiEnvelope<Task[]>>(`/api/workspaces/${workspaceId}/tasks`, { params })
+}
+
+export function getWorkspaceTeam(workspaceId: number) {
+  return request<ApiEnvelope<WorkspaceTeam>>(`/api/workspaces/${workspaceId}/team`)
+}
+
+export function inviteWorkspaceMember(workspaceId: number, email: string) {
+  return request<ApiEnvelope<TeamInvitation>>(`/api/workspaces/${workspaceId}/invitations`, {
+    method: 'POST',
+    data: { email },
+  })
+}
+
+export function getPendingInvitations() {
+  return request<ApiEnvelope<IncomingInvitation[]>>('/api/invitations')
+}
+
+export function acceptWorkspaceInvitation(invitationId: number) {
+  return request<ApiEnvelope<{ workspace_id: number }>>(`/api/invitations/${invitationId}/accept`, {
+    method: 'POST',
+  })
 }
 
 export function updateTaskStatus(workspaceId: number, taskId: number, status: TaskStatus) {
