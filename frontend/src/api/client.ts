@@ -107,10 +107,12 @@ export function createTask(workspaceId: number, projectId: number, data: unknown
   })
 }
 
+export type TaskStatus = 'todo' | 'in_progress' | 'done'
+
 export interface Task {
   id: number
   title: string
-  status: string
+  status: TaskStatus
   description?: string | null
   due_date?: string | null
   completed_at?: string | null
@@ -122,6 +124,13 @@ export interface Task {
 
 export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {
   return request<ApiEnvelope<Task[]>>(`/api/workspaces/${workspaceId}/tasks`, { params })
+}
+
+export function updateTaskStatus(workspaceId: number, taskId: number, status: TaskStatus) {
+  return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/status`, {
+    method: 'PATCH',
+    data: { status },
+  })
 }
 
 export { api, request }

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTaskRequest;
+use App\Http\Requests\UpdateTaskStatusRequest;
 use App\Http\Resources\TaskResource;
 use App\Models\Project;
 use App\Models\Task;
@@ -51,5 +52,14 @@ class TaskController extends Controller
         return (new TaskResource(
             $task->load(['project', 'creator', 'assignee'])
         ))->response()->setStatusCode(201);
+    }
+
+    public function updateStatus(UpdateTaskStatusRequest $request, Workspace $workspace, Task $task): TaskResource
+    {
+        $task = $workspace->tasks()->findOrFail($task->id);
+        $task->status = TaskStatus::from($request->validated('status'));
+        $task->save();
+
+        return new TaskResource($task->load(['project', 'creator', 'assignee']));
     }
 }

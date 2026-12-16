@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getTasks, type Task, type User } from '@/api/client'
+import { getTasks, updateTaskStatus, type Task, type TaskStatus, type User } from '@/api/client'
 import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 
 interface DashboardProps {
@@ -75,6 +75,14 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
     }
   }
 
+  const handleStatusChange = async (taskId: number, status: TaskStatus) => {
+    if (workspaceId === null) throw new Error('Pilih workspace terlebih dahulu.')
+    const updated = await updateTaskStatus(workspaceId, taskId, status)
+    setResult((current) => current?.workspaceId === workspaceId
+      ? { ...current, tasks: current.tasks.map((task) => task.id === taskId ? updated.data : task) }
+      : current)
+  }
+
   const hasData = result?.workspaceId === workspaceId
 
   return (
@@ -90,6 +98,7 @@ export default function Dashboard({ user, onLogout }: DashboardProps) {
       logoutError={logoutError}
       onSelectWorkspace={changeWorkspace}
       onRefresh={refreshTasks}
+      onUpdateTaskStatus={handleStatusChange}
       onLogout={handleLogout}
     />
   )

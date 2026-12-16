@@ -21,7 +21,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Task, User, Workspace } from '@/api/client'
+import type { Task, TaskStatus, User, Workspace } from '@/api/client'
 import logo from '@/assets/logo.png'
 import { cn } from '@/lib/utils'
 import './workroom-dashboard.css'
@@ -42,6 +42,7 @@ interface WorkroomDashboardProps {
   logoutError: string
   onSelectWorkspace: (id: number) => void
   onRefresh: () => void
+  onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onLogout: () => void
 }
 
@@ -149,8 +150,27 @@ function formatTaskDate(value: string | null | undefined) {
     : new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(date)
 }
 
-function TaskDetails({ task, onClose }: { task: Task; onClose: () => void }) {
+function TaskDetails({ task, onClose, onUpdateStatus }: {
+  task: Task
+  onClose: () => void
+  onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>
+}) {
   const dialogRef = useRef<HTMLDialogElement>(null)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const changeStatus = async (status: TaskStatus) => {
+    if (isSaving || status === task.status) return
+    setIsSaving(true)
+    setSaveError('')
+    try {
+      await onUpdateStatus(task.id, status)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Status belum berhasil disimpan. Coba lagi.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -176,7 +196,32 @@ function TaskDetails({ task, onClose }: { task: Task; onClose: () => void }) {
         </button>
       </div>
       <div className="grid gap-5 p-5 sm:p-6">
-        <div><Status status={task.status} /></div>
+        <section aria-label="Ubah status task">
+          <h3 className="mb-2 text-xs font-semibold text-[var(--wr-muted)]">Status</h3>
+          <div className="flex flex-wrap gap-2">
+            {filters.filter((option) => option.id !== 'all').map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => changeStatus(option.id as TaskStatus)}
+                aria-pressed={task.status === option.id}
+                disabled={isSaving}
+                className={cn(
+                  'rounded-full px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
+                  task.status === option.id
+                    ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]'
+                    : 'bg-[var(--wr-control)] text-[var(--wr-muted)] hover:bg-[var(--wr-hover)]',
+                )}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 min-h-4 text-xs text-[var(--wr-muted)]" aria-live="polite">
+            {isSaving ? 'Menyimpan status…' : ''}
+          </p>
+          {saveError && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{saveError}</p>}
+        </section>
         <section aria-label="Deskripsi task">
           <h3 className="text-xs font-semibold text-[var(--wr-muted)]">Deskripsi</h3>
           <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
@@ -206,6 +251,7 @@ export default function WorkroomDashboard({
   logoutError,
   onSelectWorkspace,
   onRefresh,
+  onUpdateTaskStatus,
   onLogout,
 }: WorkroomDashboardProps) {
   const [view, setView] = useState<View>('overview')
@@ -689,7 +735,14 @@ export default function WorkroomDashboard({
           </AnimatePresence>
         </main>
       </div>
-      {selectedTask && <TaskDetails key={`${workspace?.id}-${selectedTask.id}`} task={selectedTask} onClose={() => setSelectedTaskId(null)} />}
+      {selectedTask && (
+        <TaskDetails
+          key={`${workspace?.id}-${selectedTask.id}`}
+          task={selectedTask}
+          onClose={() => setSelectedTaskId(null)}
+          onUpdateStatus={onUpdateTaskStatus}
+        />
+      )}
     </div>
   )
 }
