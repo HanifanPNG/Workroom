@@ -174,14 +174,17 @@ function TaskDetails({ task, onClose, onUpdateStatus }: {
 
   useEffect(() => {
     const dialog = dialogRef.current
-    dialog?.showModal()
-    return () => dialog?.close()
+    if (!dialog) return
+    dialog.showModal()
+    return () => dialog.close()
   }, [])
 
   return (
     <dialog
       ref={dialogRef}
-      onClose={onClose}
+      // Handle Escape directly; a close event from StrictMode's effect cleanup
+      // must not dismiss the dialog when its effect opens it again.
+      onCancel={(event) => { event.preventDefault(); onClose() }}
       onClick={(event) => { if (event.target === event.currentTarget) onClose() }}
       aria-labelledby="wr-task-title"
       className="wr-task-dialog wr-panel m-auto w-[min(520px,calc(100vw-32px))] max-h-[min(85dvh,760px)] overflow-y-auto p-0 text-[var(--wr-text)]"
