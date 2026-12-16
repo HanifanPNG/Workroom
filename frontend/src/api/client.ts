@@ -4,6 +4,7 @@ export interface User {
   id: number
   name: string
   email: string
+  email_verified: boolean
   workspaces?: Workspace[]
 }
 
@@ -113,6 +114,20 @@ export async function login(email: string, password: string) {
     method: 'POST',
     data: { email, password },
   })
+}
+
+export async function register(name: string, email: string, password: string, passwordConfirmation: string) {
+  await request<void>('/sanctum/csrf-cookie')
+
+  return request<ApiEnvelope<User>>('/api/register', {
+    method: 'POST',
+    data: { name, email, password, password_confirmation: passwordConfirmation },
+  })
+}
+
+export async function resendVerificationEmail() {
+  await request<void>('/sanctum/csrf-cookie')
+  return request<{ message: string }>('/api/email/verification-notification', { method: 'POST' })
 }
 
 export function getMe() {

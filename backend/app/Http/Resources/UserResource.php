@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'email' => $this->email,
+            'email_verified' => $this->hasVerifiedEmail(),
             'workspaces' => $this->whenLoaded('workspaces', fn (): array => $this->workspaces
                 ->map(fn (Workspace $workspace): array => [
                     'id' => $workspace->id,

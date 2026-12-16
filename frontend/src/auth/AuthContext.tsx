@@ -5,7 +5,7 @@ import {
   useState,
 } from 'react'
 import type { ReactNode } from 'react'
-import { getMe, login as apiLogin, logout as apiLogout } from '../api/client'
+import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from '../api/client'
 import type { User } from '../api/client'
 import { AuthContext } from './auth-context'
 
@@ -37,6 +37,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return response.data
   }, [])
 
+  const register = useCallback(async (name: string, email: string, password: string, confirmation: string) => {
+    const response = await apiRegister(name, email, password, confirmation)
+    setUser(response.data)
+    return response.data
+  }, [])
+
   const logout = useCallback(async () => {
     await apiLogout()
     setUser(null)
@@ -53,11 +59,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       login,
+      register,
       logout,
       refreshUser,
       isAuthenticated: user !== null,
     }),
-    [user, loading, login, logout, refreshUser],
+    [user, loading, login, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

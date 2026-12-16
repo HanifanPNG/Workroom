@@ -4,13 +4,57 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
+use App\Http\Requests\RegisterRequest;
 use App\Http\Resources\UserResource;
+use App\Models\User;
+use Illuminate\Auth\Events\Registered;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class AuthController extends Controller
 {
+    public function register(RegisterRequest $request): JsonResponse
+    {
+        if (Auth::guard('web')->check()) {
+            return response()->json(['message' => 'Kamu sudah masuk ke Workroom.'], 409);
+        }
+
+        if (! $request->hasSession()) {
+            return response()->json(['message' => 'Tidak bisa mendaftar saat ini. Buka ulang Workroom, lalu coba lagi.'], 400);
+        }
+
+        $user = User::query()->create($request->safe()->only(['name', 'email', 'password']));
+        Auth::guard('web')->login($user);
+        $request->session()->regenerate();
+        event(new Registered($user));
+
+        return (new UserResource($user->load('workspaces')))->response()->setStatusCode(201);
+    }
+
+    public function resendVerification(Request $request): JsonResponse
+    {
+        if (! $request->user()->hasVerifiedEmail()) {
+            $request->user()->sendEmailVerificationNotification();
+        }
+
+        return response()->json(['message' => 'Jika email belum diverifikasi, tautan verifikasi telah dikirim.']);
+    }
+
+    public function verifyEmail(string $id, string $hash): RedirectResponse
+    {
+        $user = User::query()->findOrFail($id);
+        abort_unless(hash_equals(sha1($user->getEmailForVerification()), $hash), 403);
+
+        if (! $user->hasVerifiedEmail() && $user->markEmailAsVerified()) {
+            event(new Verified($user));
+        }
+
+        return redirect()->to(rtrim((string) config('cors.allowed_origins.0'), '/').'/?email_verified=1');
+    }
+
     public function login(LoginRequest $request): JsonResponse
     {
         // API mengembalikan JSON, bukan redirect HTML saat user sudah login.

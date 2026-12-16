@@ -82,6 +82,10 @@ class InvitationController extends Controller
 
     public function pending(Request $request): JsonResponse
     {
+        if (! $request->user()->hasVerifiedEmail()) {
+            return response()->json(['data' => []]);
+        }
+
         $email = Str::lower($request->user()->email);
         $invitations = Invitation::query()
             ->whereRaw('LOWER(email) = ?', [$email])
@@ -107,6 +111,7 @@ class InvitationController extends Controller
     {
         $user = $request->user();
         abort_unless(Str::lower($invitation->email) === Str::lower($user->email), 404);
+        abort_unless($user->hasVerifiedEmail(), 403, 'Verifikasi email sebelum menerima undangan.');
 
         $workspace = DB::transaction(function () use ($invitation, $user): Workspace {
             $invitation = Invitation::query()->whereKey($invitation->id)->lockForUpdate()->firstOrFail();

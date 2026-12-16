@@ -6,6 +6,7 @@ import {
   acceptWorkspaceInvitation,
   getPendingInvitations,
   getWorkspaceTeam,
+  resendVerificationEmail,
   type IncomingInvitation,
   type TeamMember,
   type WorkspaceTeam,
@@ -507,6 +508,9 @@ export default function WorkroomDashboard({
   const [invitationError, setInvitationError] = useState('')
   const [invitationMessage, setInvitationMessage] = useState('')
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
+  const [verificationSending, setVerificationSending] = useState(false)
+  const [verificationMessage, setVerificationMessage] = useState('')
+  const [verificationError, setVerificationError] = useState('')
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [taskScope, setTaskScope] = useState<TaskScope>('all')
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
@@ -551,7 +555,7 @@ export default function WorkroomDashboard({
       })
       .finally(() => { if (active) setInvitationsLoading(false) })
     return () => { active = false }
-  }, [notificationsOpen, invitationReload])
+  }, [notificationsOpen, invitationReload, user.email_verified])
 
   const acceptInvitation = async (id: number) => {
     if (acceptingId !== null) return
@@ -571,6 +575,19 @@ export default function WorkroomDashboard({
       setInvitationError(reason instanceof Error ? reason.message : 'Undangan belum berhasil diterima.')
     } finally {
       setAcceptingId(null)
+    }
+  }
+  const resendVerification = async () => {
+    if (verificationSending) return
+    setVerificationSending(true)
+    setVerificationError('')
+    try {
+      const response = await resendVerificationEmail()
+      setVerificationMessage(response.message)
+    } catch (reason) {
+      setVerificationError(reason instanceof Error ? reason.message : 'Email verifikasi belum berhasil dikirim.')
+    } finally {
+      setVerificationSending(false)
     }
   }
   const firstName = user.name.trim().split(/\s+/)[0] || user.name
@@ -856,6 +873,27 @@ export default function WorkroomDashboard({
             )}
           </div>
 
+          {!user.email_verified && (
+            <section className={cn(panel, 'mb-4 flex flex-wrap items-center justify-between gap-4 p-5')} aria-label="Verifikasi email">
+              <div>
+                <h2 className="text-sm font-semibold">Verifikasi alamat emailmu</h2>
+                <p className="mt-1 text-xs leading-5 text-[var(--wr-muted)]">
+                  Kami mengirim tautan ke {user.email}. Verifikasi email sebelum menerima undangan workspace.
+                  {import.meta.env.DEV && ' Jika pengiriman masih memakai mode log, tautannya tersedia di log backend.'}
+                </p>
+                {verificationMessage && <p role="status" className="mt-2 text-xs text-[var(--wr-link)]">{verificationMessage}</p>}
+                {verificationError && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{verificationError}</p>}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" onClick={resendVerification} disabled={verificationSending} className="h-9 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
+                  {verificationSending ? 'Mengirim…' : 'Kirim ulang email'}
+                </button>
+                <button type="button" onClick={() => onRefreshUser().catch(() => setVerificationError('Status email belum dapat diperbarui. Coba lagi.'))} className="h-9 rounded-full border border-[var(--wr-rim)] px-4 text-xs font-semibold">
+                  Sudah verifikasi? Perbarui
+                </button>
+              </div>
+            </section>
+          )}
           {logoutError && (
             <p role="alert" className="mb-4 rounded-xl bg-[var(--wr-error)] px-4 py-3 text-[13px] text-[var(--wr-error-text)]">
               {logoutError}
@@ -1338,6 +1376,7 @@ export default function WorkroomDashboard({
                         <RefreshCw aria-hidden="true" size={16} />
                       </button>
                     </div>
+                    {!user.email_verified && <p className="mt-4 text-xs text-[var(--wr-muted)]">Verifikasi email terlebih dahulu untuk menerima undangan.</p>}
                     {invitationError && <p role="alert" className="mt-4 text-xs text-[var(--wr-error-text)]">{invitationError}</p>}
                     {invitationMessage && <p role="status" className="mt-4 text-xs text-[var(--wr-link)]">{invitationMessage}</p>}
                     {invitationsLoading && !invitations.length ? (
@@ -1359,7 +1398,7 @@ export default function WorkroomDashboard({
                             <button
                               type="button"
                               onClick={() => acceptInvitation(invitation.id)}
-                              disabled={acceptingId !== null}
+                              disabled={acceptingId !== null || !user.email_verified}
                               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60"
                             >
                               <Check aria-hidden="true" size={14} />

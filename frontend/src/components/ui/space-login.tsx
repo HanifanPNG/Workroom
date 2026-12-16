@@ -38,7 +38,7 @@ interface GlassProps {
   variant?: GlassVariant
 }
 
-function Glass({ children, className, variant = "default" }: GlassProps) {
+export function Glass({ children, className, variant = "default" }: GlassProps) {
   return (
     <div
       className={cn(
@@ -57,7 +57,7 @@ interface GlassInputProps extends InputHTMLAttributes<HTMLInputElement> {
   glassVariant?: GlassVariant
 }
 
-const GlassInput = forwardRef<HTMLInputElement, GlassInputProps>(
+export const GlassInput = forwardRef<HTMLInputElement, GlassInputProps>(
   ({ className, rightElement, glassVariant = "default", ...props }, ref) => (
     <Glass className="h-[52px] rounded-[14px]" variant={glassVariant}>
       <div className="relative flex h-full items-center px-4">
@@ -124,7 +124,7 @@ interface ShootingStar {
 }
 
 // Canvas menjaga animasi bintang tetap ringan dan tidak menambah elemen DOM.
-function CosmicStarfield() {
+export function CosmicStarfield() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const reduceMotion = useReducedMotion()
 
@@ -268,6 +268,8 @@ export interface SpaceLoginProps {
   glassVariant?: GlassVariant
   onSubmit: (data: LoginData) => Promise<void> | void
   onGoogleLogin?: () => Promise<void> | void
+  onRegister?: () => void
+  notice?: string
 }
 
 function readableError(error: unknown) {
@@ -283,6 +285,8 @@ export function SpaceLogin({
   glassVariant = "default",
   onSubmit,
   onGoogleLogin,
+  onRegister,
+  notice,
 }: SpaceLoginProps) {
   const [email, setEmail] = useState(defaultEmail)
   const [password, setPassword] = useState("")
@@ -363,6 +367,7 @@ export function SpaceLogin({
               </p>
             </header>
 
+            {notice && <p role="status" className="mb-5 rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">{notice}</p>}
             <form className="flex w-full flex-col gap-5" onSubmit={handleSubmit}>
             <div className="flex flex-col gap-2">
               <label className="text-[13px] font-semibold text-neutral-200" htmlFor="space-email">
@@ -481,6 +486,14 @@ export function SpaceLogin({
               </>
             )}
             </form>
+            {onRegister && (
+              <p className="mt-6 text-center text-sm text-neutral-400">
+                Belum punya akun?{' '}
+                <button type="button" onClick={onRegister} className="font-semibold text-cyan-200 hover:underline">
+                  Daftar
+                </button>
+              </p>
+            )}
           </Glass>
         </motion.div>
       </section>

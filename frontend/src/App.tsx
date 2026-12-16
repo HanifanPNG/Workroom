@@ -1,11 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { SpaceLogin, type LoginData } from '@/components/ui/space-login'
+import { SpaceRegister } from '@/components/ui/space-register'
 import { useAuth } from '@/auth/useAuth'
 
 const Dashboard = lazy(() => import('@/features/dashboard/Dashboard'))
 
 function App() {
-  const { user, loading, login, logout, refreshUser } = useAuth()
+  const { user, loading, login, register, logout, refreshUser } = useAuth()
+  const [authPage, setAuthPage] = useState<'login' | 'register'>('login')
+  const [verificationNotice] = useState(() => new URLSearchParams(window.location.search).get('email_verified') === '1')
 
   const handleLogin = async ({ email, password }: LoginData) => {
     // AuthContext menangani cookie session; form hanya mengirim input pengguna.
@@ -26,7 +29,14 @@ function App() {
   }
 
   if (!user) {
-    return <SpaceLogin onSubmit={handleLogin} onGoogleLogin={handleGoogleLogin} />
+    return authPage === 'register'
+      ? <SpaceRegister onSubmit={register} onLogin={() => setAuthPage('login')} />
+      : <SpaceLogin
+          onSubmit={handleLogin}
+          onGoogleLogin={handleGoogleLogin}
+          onRegister={() => setAuthPage('register')}
+          notice={verificationNotice ? 'Email berhasil diverifikasi. Silakan masuk.' : undefined}
+        />
   }
 
   return (

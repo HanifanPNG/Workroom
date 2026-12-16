@@ -10,10 +10,17 @@ use Illuminate\Support\Facades\Route;
 // Login dapat dipanggil tanpa auth; pembatasan request mengurangi percobaan password berulang.
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:login');
+Route::post('/register', [AuthController::class, 'register'])
+    ->middleware('throttle:5,1');
+Route::get('/email/verify/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+    ->middleware(['signed', 'throttle:6,1'])
+    ->name('verification.verify');
 
 Route::middleware('auth:sanctum')->group(function (): void {
     // Pagar pertama: semua route di grup ini hanya untuk user yang sudah login.
     Route::get('/me', [AuthController::class, 'me']);
+    Route::post('/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1');
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/invitations', [InvitationController::class, 'pending']);
     Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept']);
