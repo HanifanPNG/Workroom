@@ -139,7 +139,7 @@ export function logout() {
 }
 
 export function createWorkspace(name: string) {
-  return request<unknown>('/api/workspaces', {
+  return request<ApiEnvelope<Pick<Workspace, 'id'>>>('/api/workspaces', {
     method: 'POST',
     data: { name },
   })
