@@ -32,6 +32,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::get('/team', [InvitationController::class, 'team']);
             Route::post('/invitations', [InvitationController::class, 'store']);
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);
+            Route::patch('/tasks/{task}/assignee', [TaskController::class, 'updateAssignee']);
 
             // Controller tetap memeriksa bahwa project benar-benar milik workspace ini.
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store']);

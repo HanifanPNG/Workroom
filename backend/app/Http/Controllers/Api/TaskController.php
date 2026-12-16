@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTaskRequest;
+use App\Http\Requests\UpdateTaskAssigneeRequest;
 use App\Http\Requests\UpdateTaskStatusRequest;
 use App\Http\Resources\TaskResource;
 use App\Models\Project;
@@ -64,6 +65,15 @@ class TaskController extends Controller
         );
 
         $task->status = TaskStatus::from($request->validated('status'));
+        $task->save();
+
+        return new TaskResource($task->load(['project', 'creator', 'assignee']));
+    }
+
+    public function updateAssignee(UpdateTaskAssigneeRequest $request, Workspace $workspace, Task $task): TaskResource
+    {
+        $task = $workspace->tasks()->findOrFail($task->id);
+        $task->assignee_id = $request->validated('assignee_id');
         $task->save();
 
         return new TaskResource($task->load(['project', 'creator', 'assignee']));

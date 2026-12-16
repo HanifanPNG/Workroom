@@ -130,8 +130,15 @@ export function createWorkspace(name: string) {
   })
 }
 
-export function createTask(workspaceId: number, projectId: number, data: unknown) {
-  return request<unknown>(`/api/workspaces/${workspaceId}/projects/${projectId}/tasks`, {
+export interface NewTask {
+  title: string
+  description: string | null
+  assignee_id: number | null
+  due_date: string | null
+}
+
+export function createTask(workspaceId: number, projectId: number, data: NewTask) {
+  return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/projects/${projectId}/tasks`, {
     method: 'POST',
     data,
   })
@@ -192,6 +199,13 @@ export function updateTaskStatus(workspaceId: number, taskId: number, status: Ta
   return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/status`, {
     method: 'PATCH',
     data: { status },
+  })
+}
+
+export function updateTaskAssignee(workspaceId: number, taskId: number, assigneeId: number) {
+  return request<ApiEnvelope<Task>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/assignee`, {
+    method: 'PATCH',
+    data: { assignee_id: assigneeId },
   })
 }
 

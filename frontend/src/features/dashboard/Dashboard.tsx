@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { createProject, getProjects, getTasks, updateTaskStatus, type Project, type Task, type TaskStatus, type User } from '@/api/client'
+import { createProject, createTask, getProjects, getTasks, updateTaskAssignee, updateTaskStatus, type NewTask, type Project, type Task, type TaskStatus, type User } from '@/api/client'
 import WorkroomDashboard from '@/components/ui/workroom-dashboard'
 
 interface DashboardProps {
@@ -31,6 +31,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
   const [logoutError, setLogoutError] = useState('')
   const [requestVersion, setRequestVersion] = useState(0)
   const [projectRefreshVersion, setProjectRefreshVersion] = useState(0)
+  const [taskRefreshVersion, setTaskRefreshVersion] = useState(0)
 
   const workspaceId = workspaces.some((workspace) => workspace.id === selectedWorkspaceId)
     ? selectedWorkspaceId
@@ -59,7 +60,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
     return () => {
       active = false
     }
-  }, [workspaceId, requestVersion])
+  }, [workspaceId, requestVersion, taskRefreshVersion])
 
   useEffect(() => {
     if (workspaceId === null) return
@@ -114,6 +115,17 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       : current)
   }
 
+  const handleAssigneeChange = async (taskId: number, assigneeId: number) => {
+    if (workspaceId === null || workspace?.role !== 'owner') {
+      throw new Error('Hanya owner workspace yang dapat menetapkan penanggung jawab.')
+    }
+
+    const updated = await updateTaskAssignee(workspaceId, taskId, assigneeId)
+    setResult((current) => current?.workspaceId === workspaceId
+      ? { ...current, tasks: current.tasks.map((task) => task.id === taskId ? updated.data : task) }
+      : current)
+  }
+
   const handleCreateProject = async (name: string, description: string) => {
     if (workspaceId === null || workspace?.role !== 'owner') {
       throw new Error('Hanya owner workspace yang dapat membuat project.')
@@ -124,6 +136,18 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       ? { ...current, projects: [created.data, ...current.projects] }
       : { workspaceId, projects: [created.data] })
     setProjectRefreshVersion((version) => version + 1)
+  }
+
+  const handleCreateTask = async (projectId: number, task: NewTask) => {
+    if (workspaceId === null || projectResult?.workspaceId !== workspaceId || !projectResult.projects.some((project) => project.id === projectId)) {
+      throw new Error('Pilih project dari workspace aktif.')
+    }
+
+    const created = await createTask(workspaceId, projectId, task)
+    setResult((current) => current?.workspaceId === workspaceId
+      ? { ...current, tasks: [created.data, ...current.tasks] }
+      : { workspaceId, tasks: [created.data] })
+    setTaskRefreshVersion((version) => version + 1)
   }
 
   const hasData = result?.workspaceId === workspaceId
@@ -146,7 +170,9 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       onSelectWorkspace={changeWorkspace}
       onRefresh={refreshTasks}
       onUpdateTaskStatus={handleStatusChange}
+      onUpdateTaskAssignee={handleAssigneeChange}
       onCreateProject={handleCreateProject}
+      onCreateTask={handleCreateTask}
       onLogout={handleLogout}
       onRefreshUser={onRefreshUser}
     />

@@ -5,10 +5,13 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   acceptWorkspaceInvitation,
   getPendingInvitations,
+  getWorkspaceTeam,
   type IncomingInvitation,
+  type TeamMember,
   type WorkspaceTeam,
 } from '@/api/client'
 import WorkroomTeam from '@/components/ui/workroom-team'
+import WorkroomTaskForm from '@/components/ui/workroom-task-form'
 import {
   ArrowRight,
   Bell,
@@ -32,7 +35,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react'
-import type { Project, Task, TaskStatus, User, Workspace } from '@/api/client'
+import type { NewTask, Project, Task, TaskStatus, User, Workspace } from '@/api/client'
 import logo from '@/assets/logo.png'
 import { cn } from '@/lib/utils'
 import './workroom-dashboard.css'
@@ -57,7 +60,9 @@ interface WorkroomDashboardProps {
   onSelectWorkspace: (id: number) => void
   onRefresh: () => void
   onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
+  onUpdateTaskAssignee: (taskId: number, assigneeId: number) => Promise<void>
   onCreateProject: (name: string, description: string) => Promise<void>
+  onCreateTask: (projectId: number, task: NewTask) => Promise<void>
   onLogout: () => void
   onRefreshUser: () => Promise<User>
 }
@@ -181,19 +186,30 @@ function formatTaskDate(value: string | null | undefined) {
     : new Intl.DateTimeFormat('id-ID', { dateStyle: 'long' }).format(date)
 }
 
-function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
+function TaskDetails({ task, currentUserId, workspaceId, canAssign, onClose, onUpdateStatus, onUpdateAssignee }: {
   task: Task
   currentUserId: number
+  workspaceId: number
+  canAssign: boolean
   onClose: () => void
   onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>
+  onUpdateAssignee: (taskId: number, assigneeId: number) => Promise<void>
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [members, setMembers] = useState<TeamMember[]>([])
+  const [membersLoading, setMembersLoading] = useState(canAssign)
+  const [membersError, setMembersError] = useState('')
+  const [membersReload, setMembersReload] = useState(0)
+  const [selectedAssigneeId, setSelectedAssigneeId] = useState(task.assignee?.id ?? 0)
+  const [isAssigning, setIsAssigning] = useState(false)
+  const [assignError, setAssignError] = useState('')
+  const [assignMessage, setAssignMessage] = useState('')
   const canUpdateStatus = task.assignee?.id === currentUserId
 
   const changeStatus = async (status: TaskStatus) => {
-    if (!canUpdateStatus || isSaving || status === task.status) return
+    if (!canUpdateStatus || isSaving || isAssigning || status === task.status) return
     setIsSaving(true)
     setSaveError('')
     try {
@@ -205,12 +221,44 @@ function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
     }
   }
 
+  const changeAssignee = async () => {
+    if (!canAssign || !selectedAssigneeId || isAssigning || isSaving || selectedAssigneeId === task.assignee?.id) return
+    setIsAssigning(true)
+    setAssignError('')
+    setAssignMessage('')
+    try {
+      await onUpdateAssignee(task.id, selectedAssigneeId)
+      setAssignMessage('Penanggung jawab berhasil diperbarui.')
+    } catch (error) {
+      setAssignError(error instanceof Error ? error.message : 'Penanggung jawab belum berhasil disimpan.')
+    } finally {
+      setIsAssigning(false)
+    }
+  }
+
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) return
     dialog.showModal()
     return () => dialog.close()
   }, [])
+
+  useEffect(() => {
+    if (!canAssign) return
+    let active = true
+    getWorkspaceTeam(workspaceId)
+      .then((response) => {
+        if (!active) return
+        setMembers(response.data.members)
+        setMembersError('')
+      })
+      .catch((reason: unknown) => {
+        if (active) setMembersError(reason instanceof Error ? reason.message : 'Anggota tim belum dapat dimuat.')
+      })
+      .finally(() => { if (active) setMembersLoading(false) })
+
+    return () => { active = false }
+  }, [canAssign, workspaceId, membersReload])
 
   return (
     <dialog
@@ -243,7 +291,7 @@ function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
                     type="button"
                     onClick={() => changeStatus(option.id as TaskStatus)}
                     aria-pressed={task.status === option.id}
-                    disabled={isSaving}
+                    disabled={isSaving || isAssigning}
                     className={cn(
                       'rounded-full px-3.5 py-2 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60',
                       task.status === option.id
@@ -266,7 +314,9 @@ function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
               <p className="mt-2 text-xs text-[var(--wr-muted)]">
                 {task.assignee
                   ? 'Hanya penanggung jawab task yang dapat mengubah status.'
-                  : 'Task ini belum punya penanggung jawab, jadi statusnya belum bisa diubah.'}
+                  : canAssign
+                    ? 'Task ini belum punya penanggung jawab. Pilih PJ di bawah agar statusnya dapat diubah.'
+                    : 'Task ini belum punya penanggung jawab, jadi statusnya belum bisa diubah.'}
               </p>
             </>
           )}
@@ -277,6 +327,42 @@ function TaskDetails({ task, currentUserId, onClose, onUpdateStatus }: {
             {task.description || 'Belum ada deskripsi.'}
           </p>
         </section>
+        {canAssign && (
+          <section aria-label="Tetapkan penanggung jawab" className="border-t border-[var(--wr-line)] pt-5">
+            <h3 className="text-xs font-semibold text-[var(--wr-muted)]">Tetapkan penanggung jawab</h3>
+            <p className="mt-1 text-xs text-[var(--wr-faint)]">Hanya anggota workspace yang sudah bergabung dapat dipilih.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <label htmlFor="wr-assignee-select" className="sr-only">Pilih penanggung jawab task</label>
+              <select
+                id="wr-assignee-select"
+                value={selectedAssigneeId}
+                onChange={(event) => { setSelectedAssigneeId(Number(event.target.value)); setAssignError(''); setAssignMessage('') }}
+                disabled={membersLoading || !!membersError || isAssigning}
+                className="h-10 min-w-0 flex-1 basis-44 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-3 text-xs text-[var(--wr-text)] disabled:opacity-60"
+              >
+                <option value={0}>Pilih anggota</option>
+                {members.map((member) => <option key={member.id} value={member.id}>{member.name} ({member.email})</option>)}
+              </select>
+              <button
+                type="button"
+                onClick={changeAssignee}
+                disabled={membersLoading || !!membersError || isAssigning || isSaving || !selectedAssigneeId || selectedAssigneeId === task.assignee?.id}
+                className="h-10 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-50"
+              >
+                {isAssigning ? 'Menyimpan…' : 'Simpan PJ'}
+              </button>
+            </div>
+            {membersLoading && <p className="mt-2 text-xs text-[var(--wr-faint)]">Memuat anggota tim…</p>}
+            {membersError && (
+              <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">
+                {membersError}{' '}
+                <button type="button" onClick={() => { setMembersLoading(true); setMembersReload((value) => value + 1) }} className="font-semibold underline">Coba lagi</button>
+              </p>
+            )}
+            {assignError && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{assignError}</p>}
+            {assignMessage && <p role="status" className="mt-2 text-xs text-[var(--wr-link)]">{assignMessage}</p>}
+          </section>
+        )}
         <dl className="grid gap-4 border-t border-[var(--wr-line)] pt-5 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-[var(--wr-faint)]">Penanggung jawab</dt><dd className="mt-1 font-semibold">{task.assignee?.name ?? 'Belum ditugaskan'}</dd></div>
           <div><dt className="text-xs text-[var(--wr-faint)]">Dibuat oleh</dt><dd className="mt-1 font-semibold">{task.creator?.name ?? 'Tidak diketahui'}</dd></div>
@@ -304,7 +390,9 @@ export default function WorkroomDashboard({
   onSelectWorkspace,
   onRefresh,
   onUpdateTaskStatus,
+  onUpdateTaskAssignee,
   onCreateProject,
+  onCreateTask,
   onLogout,
   onRefreshUser,
 }: WorkroomDashboardProps) {
@@ -325,6 +413,8 @@ export default function WorkroomDashboard({
   const [projectSaving, setProjectSaving] = useState(false)
   const [projectFormError, setProjectFormError] = useState('')
   const [projectMessage, setProjectMessage] = useState('')
+  const [showTaskForm, setShowTaskForm] = useState(false)
+  const [taskMessage, setTaskMessage] = useState('')
   const [query, setQuery] = useState('')
   const [now, setNow] = useState(() => Date.now())
   const [selectedTaskId, setSelectedTaskId] = useState<number | null>(null)
@@ -428,6 +518,12 @@ export default function WorkroomDashboard({
     }
   }
 
+  const submitTask = async (projectId: number, task: NewTask) => {
+    await onCreateTask(projectId, task)
+    setShowTaskForm(false)
+    setTaskMessage('Task berhasil dibuat.')
+  }
+
   const navigate = (next: View, projectId: number | null = null) => {
     if (projectId !== null) {
       setTaskScope('all')
@@ -450,6 +546,8 @@ export default function WorkroomDashboard({
     setProjectDescription('')
     setProjectFormError('')
     setProjectMessage('')
+    setShowTaskForm(false)
+    setTaskMessage('')
     onSelectWorkspace(id)
   }
 
@@ -902,18 +1000,54 @@ export default function WorkroomDashboard({
                          {workspace ? `${workspace.name} · ${hasData ? shownTasks.length : '—'} task ditampilkan` : 'Pilih workspace untuk melihat task'}
                       </p>
                     </div>
-                    <label className="relative w-full sm:w-60">
-                      <span className="sr-only">Cari task</span>
-                      <Search aria-hidden="true" size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-[var(--wr-faint)]" />
-                      <input
-                        type="search"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder="Cari task atau proyek"
-                        className="h-10 w-full rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] ps-9 pe-3 text-[13px] text-[var(--wr-text)] placeholder:text-[var(--wr-faint)] outline-none focus:border-[var(--wr-link)]"
-                      />
-                    </label>
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                      {workspace && hasProjects && projects.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => { setShowTaskForm(true); setTaskMessage('') }}
+                          aria-haspopup="dialog"
+                          aria-expanded={showTaskForm}
+                          aria-controls="wr-task-form"
+                          className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-4 text-xs font-semibold text-[var(--wr-pill-text)] hover:opacity-80"
+                        >
+                          <Plus aria-hidden="true" size={16} /> Buat task
+                        </button>
+                      )}
+                      <label className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
+                        <span className="sr-only">Cari task</span>
+                        <Search aria-hidden="true" size={16} className="absolute top-1/2 left-3 -translate-y-1/2 text-[var(--wr-faint)]" />
+                        <input
+                          type="search"
+                          value={query}
+                          onChange={(event) => setQuery(event.target.value)}
+                          placeholder="Cari task atau proyek"
+                          className="h-10 w-full rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] ps-9 pe-3 text-[13px] text-[var(--wr-text)] placeholder:text-[var(--wr-faint)] outline-none focus:border-[var(--wr-link)]"
+                        />
+                      </label>
+                    </div>
                   </div>
+                  {projectError && (
+                    <p role="alert" className="border-b border-[var(--wr-line)] px-5 py-3 text-xs text-[var(--wr-error-text)] sm:px-6">
+                      Project belum dapat dimuat: {projectError}{' '}
+                      <button type="button" onClick={onRefresh} className="font-semibold underline underline-offset-2">Coba lagi</button>
+                    </p>
+                  )}
+                  {taskMessage && <p role="status" className="border-b border-[var(--wr-line)] px-5 py-3 text-sm text-[var(--wr-link)] sm:px-6">{taskMessage}</p>}
+                  {showTaskForm && workspace && hasProjects && projects.length > 0 && (
+                    <WorkroomTaskForm
+                      key={`${workspace.id}-${selectedProjectId ?? 'all'}`}
+                      workspaceId={workspace.id}
+                      projects={projects}
+                      selectedProjectId={selectedProjectId}
+                      onCreate={submitTask}
+                      onCancel={() => setShowTaskForm(false)}
+                    />
+                  )}
+                  {hasProjects && projects.length === 0 && (
+                    <p className="border-b border-[var(--wr-line)] px-5 py-3 text-xs text-[var(--wr-faint)] sm:px-6">
+                      Belum ada project untuk task. {workspace?.role === 'owner' ? 'Buat project terlebih dahulu di halaman Project.' : 'Minta owner workspace membuat project terlebih dahulu.'}
+                    </p>
+                  )}
                   {selectedProjectId !== null && (
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--wr-line)] px-5 py-3 text-xs text-[var(--wr-muted)] sm:px-6">
                       <span>Project: <strong className="text-[var(--wr-text)]">{projects.find((project) => project.id === selectedProjectId)?.name ?? 'Dipilih'}</strong></span>
@@ -1179,13 +1313,16 @@ export default function WorkroomDashboard({
           </AnimatePresence>
         </main>
       </div>
-      {selectedTask && (
+      {selectedTask && workspace && (
         <TaskDetails
           key={`${workspace?.id}-${selectedTask.id}`}
           task={selectedTask}
           currentUserId={user.id}
+          workspaceId={workspace.id}
+          canAssign={workspace.role === 'owner'}
           onClose={() => setSelectedTaskId(null)}
           onUpdateStatus={onUpdateTaskStatus}
+          onUpdateAssignee={onUpdateTaskAssignee}
         />
       )}
     </div>
