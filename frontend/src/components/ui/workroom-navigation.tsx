@@ -163,7 +163,6 @@ export function WorkroomPageToolbar({
   return (
     <div className="mb-5 flex flex-wrap items-center gap-3 sm:mb-7">
       <div className="min-w-0">
-        <p className="text-xs font-medium text-[var(--wr-muted)]">Workroom / {title}</p>
         <h1 className="mt-1 text-[30px] font-semibold leading-tight tracking-[-0.04em] sm:text-[36px]">
           {view === 'overview' ? `Halo, ${firstName}.` : title}
         </h1>

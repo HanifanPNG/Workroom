@@ -27,10 +27,6 @@ export default function WorkroomVerificationBanner({ email, onRefreshUser }: {
     <section className="wr-panel mb-4 flex flex-wrap items-center justify-between gap-4 p-5" aria-label="Verifikasi email">
       <div>
         <h2 className="text-sm font-semibold">Verifikasi alamat emailmu</h2>
-        <p className="mt-1 text-xs leading-5 text-[var(--wr-muted)]">
-          Kami mengirim tautan ke {email}. Verifikasi email sebelum menerima undangan workspace.
-          {import.meta.env.DEV && ' Jika pengiriman masih memakai mode log, tautannya tersedia di log backend.'}
-        </p>
         {message && <p role="status" className="mt-2 text-xs text-[var(--wr-link)]">{message}</p>}
         {error && <p role="alert" className="mt-2 text-xs text-[var(--wr-error-text)]">{error}</p>}
       </div>
