@@ -8,6 +8,7 @@ import type { ReactNode } from 'react'
 import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from '../api/client'
 import type { User } from '../api/client'
 import { AuthContext } from './auth-context'
+import { clearActivityPages } from '@/components/ui/workroom-activity-cache'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -45,6 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await apiLogout()
+    clearActivityPages()
     setUser(null)
   }, [])
 

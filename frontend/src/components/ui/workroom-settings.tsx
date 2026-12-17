@@ -74,7 +74,7 @@ export default function WorkroomSettings({
       ) : tab === 'team' ? (
         <WorkroomTeam key={workspace?.id ?? 'none'} user={user} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} onRefreshUser={onRefreshUser} />
       ) : (
-        <WorkroomActivity key={workspace?.id ?? 'none'} workspace={workspace} />
+        <WorkroomActivity key={`${user.id}:${workspace?.id ?? 'none'}:${workspace?.role ?? 'none'}`} workspace={workspace} userId={user.id} />
       )}
     </div>
   )

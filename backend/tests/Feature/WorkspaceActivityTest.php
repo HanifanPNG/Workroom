@@ -228,4 +228,30 @@ class WorkspaceActivityTest extends TestCase
         $this->patchJson($url.'/details', ['title' => 'Updated title'])->assertOk();
         $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'task.updated', 'subject_id' => $task->id]);
     }
+
+    public function test_activity_feed_does_not_query_actor_once_per_activity(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $workspace->activities()->create(['actor_id' => $workspace->owner_id, 'action' => 'project.created']);
+        $url = "/api/workspaces/{$workspace->id}/activities";
+
+        DB::connection()->enableQueryLog();
+        DB::connection()->flushQueryLog();
+        $this->actingAs($workspace->owner)->getJson($url)->assertOk()->assertJsonCount(1, 'data');
+        $smallQueryCount = count(DB::connection()->getQueryLog());
+        DB::connection()->disableQueryLog();
+
+        $actors = User::factory()->count(20)->create();
+        foreach ($actors as $actor) {
+            $workspace->activities()->create(['actor_id' => $actor->id, 'action' => 'project.created']);
+        }
+
+        DB::connection()->enableQueryLog();
+        DB::connection()->flushQueryLog();
+        $this->getJson($url)->assertOk()->assertJsonCount(20, 'data');
+        $largeQueryCount = count(DB::connection()->getQueryLog());
+        DB::connection()->disableQueryLog();
+
+        $this->assertLessThanOrEqual($smallQueryCount + 1, $largeQueryCount, 'Jumlah query seharusnya tidak tumbuh mengikuti banyaknya activity.');
+    }
 }
