@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import {
   acceptWorkspaceInvitation,
   getPendingInvitations,
+  getUnreadCommentNotificationCount,
   type IncomingInvitation,
   type WorkspaceTeam,
 } from '@/api/client'
@@ -79,6 +80,7 @@ export default function WorkroomDashboard({
   const [invitationsLoading, setInvitationsLoading] = useState(true)
   const [invitationError, setInvitationError] = useState('')
   const [invitationMessage, setInvitationMessage] = useState('')
+  const [unreadCommentCount, setUnreadCommentCount] = useState(0)
   const [acceptingId, setAcceptingId] = useState<number | null>(null)
   const [filter, setFilter] = useState<TaskFilter>('all')
   const [taskScope, setTaskScope] = useState<TaskScope>('all')
@@ -100,6 +102,13 @@ export default function WorkroomDashboard({
   const transitioning = useRef(false)
   const reduceMotion = useReducedMotion()
   const notificationsOpen = view === 'notifications'
+  useEffect(() => {
+    let active = true
+    getUnreadCommentNotificationCount()
+      .then((response) => { if (active) setUnreadCommentCount(response.unread_count) })
+      .catch(() => { /* Notification page still supports manual refresh. */ })
+    return () => { active = false }
+  }, [user.id, notificationsOpen, now])
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 60_000)
     return () => window.clearInterval(interval)
@@ -236,7 +245,7 @@ export default function WorkroomDashboard({
     <div ref={rootRef} data-theme={theme} className="wr-dashboard relative isolate min-h-[100svh] overflow-x-clip font-medium">
       <div className="wr-mesh pointer-events-none fixed inset-0 -z-10" />
       <div className="mx-auto w-full max-w-[1600px] lg:pl-[98px]">
-         <WorkroomDock view={view} theme={theme} invitationCount={invitations.length} hasReminders={reminders.length > 0} onNavigate={navigate} onToggleTheme={toggleTheme} />
+          <WorkroomDock view={view} theme={theme} invitationCount={invitations.length} hasReminders={reminders.length > 0} unreadCommentCount={unreadCommentCount} onNavigate={navigate} onToggleTheme={toggleTheme} />
          <WorkroomHeader user={user} workspace={workspace} view={view} onNavigate={navigate} />
          <main className="px-4 pb-28 sm:px-7 lg:px-9 lg:pb-12 xl:px-11">
            <WorkroomPageToolbar view={view} user={user} workspace={workspace} workspaces={workspaces} isLoading={isLoading} isRefreshing={isRefreshing} onSelectWorkspace={selectWorkspace} onRefresh={onRefresh} />
@@ -386,6 +395,7 @@ export default function WorkroomDashboard({
                     if (workspace?.id !== workspaceId) selectWorkspace(workspaceId)
                     setSelectedTaskId(taskId)
                   }}
+                  onUnreadCommentCountChange={setUnreadCommentCount}
                 />
               )}
             </motion.div>

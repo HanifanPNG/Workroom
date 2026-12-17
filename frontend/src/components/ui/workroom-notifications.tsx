@@ -19,16 +19,17 @@ interface WorkroomNotificationsProps {
   onAcceptInvitation: (id: number) => void
   onOpenTask: (id: number) => void
   onOpenCommentTask: (workspaceId: number, taskId: number) => void
+  onUnreadCommentCountChange: (count: number) => void
 }
 
 export default function WorkroomNotifications({
   invitations, invitationsLoading, invitationError, invitationMessage, acceptingId,
   emailVerified, reminders, now, isLoading, hasData, onReloadInvitations,
-  onAcceptInvitation, onOpenTask, onOpenCommentTask,
+  onAcceptInvitation, onOpenTask, onOpenCommentTask, onUnreadCommentCountChange,
 }: WorkroomNotificationsProps) {
   return (
     <div className="grid gap-4">
-      <WorkroomCommentNotifications onOpenTask={onOpenCommentTask} />
+      <WorkroomCommentNotifications onOpenTask={onOpenCommentTask} onUnreadCountChange={onUnreadCommentCountChange} />
       <section className="wr-panel p-5 sm:p-6" aria-label="Undangan workspace">
         <div className="flex items-start justify-between gap-3">
           <div>

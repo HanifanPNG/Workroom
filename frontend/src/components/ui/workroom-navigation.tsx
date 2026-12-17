@@ -35,15 +35,16 @@ const descriptions: Record<WorkroomView, string> = {
   tasks: 'Cari dan pantau pekerjaan di workspace aktif.',
   workspaces: 'Buat ruang kerja sendiri atau pilih ruang kerja tim.',
   settings: 'Lihat profil dan kelola tim workspace.',
-  notifications: 'Undangan workspace dan pengingat tenggat task.',
+  notifications: 'Undangan workspace, komentar task, dan pengingat tenggat.',
 }
 
 export function WorkroomDock({
-  view, theme, invitationCount, hasReminders, onNavigate, onToggleTheme,
+  view, theme, invitationCount, hasReminders, unreadCommentCount, onNavigate, onToggleTheme,
 }: {
   view: WorkroomView
   theme: 'light' | 'dark'
   invitationCount: number
+  unreadCommentCount: number
   hasReminders: boolean
   onNavigate: (view: WorkroomView) => void
   onToggleTheme: (button: HTMLButtonElement) => void
@@ -83,7 +84,7 @@ export function WorkroomDock({
       <button
         type="button"
         onClick={() => onNavigate('notifications')}
-        aria-label={invitationCount ? `Notifikasi, ${invitationCount} undangan workspace` : 'Notifikasi'}
+        aria-label={`Notifikasi${unreadCommentCount ? `, ${unreadCommentCount} komentar belum dibaca` : ''}${invitationCount ? `, ${invitationCount} undangan workspace` : ''}`}
         aria-current={view === 'notifications' ? 'page' : undefined}
         title="Notifikasi"
         className={cn(
@@ -92,7 +93,9 @@ export function WorkroomDock({
         )}
       >
         <Bell aria-hidden="true" size={19} strokeWidth={1.8} />
-        {(hasReminders || invitationCount > 0) && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-[#a7e1ca]" />}
+        {unreadCommentCount > 0
+          ? <span aria-hidden="true" className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-[#a7e1ca] px-1 text-[10px] font-bold leading-5 text-[#173b31]">{unreadCommentCount > 99 ? '99+' : unreadCommentCount}</span>
+          : (hasReminders || invitationCount > 0) && <span aria-hidden="true" className="absolute right-2 top-2 size-1.5 rounded-full bg-[#a7e1ca]" />}
       </button>
     </nav>
   )

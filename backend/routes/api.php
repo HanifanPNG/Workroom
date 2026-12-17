@@ -27,6 +27,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/invitations', [InvitationController::class, 'pending']);
     Route::get('/task-comment-notifications', [TaskCommentNotificationController::class, 'index']);
+    Route::get('/task-comment-notifications/unread-count', [TaskCommentNotificationController::class, 'unreadCount']);
+    Route::patch('/task-comment-notifications/{notification}/read', [TaskCommentNotificationController::class, 'markRead']);
     Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept']);
 
     // Workspace belum ada saat dibuat, jadi belum mungkin memeriksa membership.

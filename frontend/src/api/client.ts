@@ -61,11 +61,20 @@ export interface CommentNotification {
   workspace: { id: number; name: string }
   task: { id: number; title: string }
   actor: string
+  read_at: string | null
   created_at: string
 }
 
 export function getCommentNotifications(page = 1) {
-  return request<{ data: CommentNotification[]; last_page: number }>('/api/task-comment-notifications', { params: { page } })
+  return request<{ data: CommentNotification[]; last_page: number; unread_count: number }>('/api/task-comment-notifications', { params: { page } })
+}
+
+export function getUnreadCommentNotificationCount() {
+  return request<{ unread_count: number }>('/api/task-comment-notifications/unread-count')
+}
+
+export function markCommentNotificationRead(id: number) {
+  return request<{ read_at: string; unread_count: number }>(`/api/task-comment-notifications/${id}/read`, { method: 'PATCH' })
 }
 
 export interface WorkspaceActivity {

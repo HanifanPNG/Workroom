@@ -93,6 +93,53 @@ class TaskCommentNotificationTest extends TestCase
     public function test_guest_cannot_read_notifications(): void
     {
         $this->getJson('/api/task-comment-notifications')->assertUnauthorized();
+        $this->getJson('/api/task-comment-notifications/unread-count')->assertUnauthorized();
+    }
+
+    public function test_unread_count_and_mark_read_are_private_and_idempotent(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $author = User::factory()->create();
+        WorkspaceMember::factory()->for($workspace)->for($author)->create();
+        $task = Task::factory()->for(Project::factory()->for($workspace))->create();
+        $this->actingAs($author)->postJson($this->commentUrl($workspace, $task), ['body' => 'Pertama'])->assertCreated();
+        $this->postJson($this->commentUrl($workspace, $task), ['body' => 'Kedua'])->assertCreated();
+        $notifications = TaskCommentNotification::query()->where('recipient_id', $workspace->owner_id)->orderBy('id')->get();
+        $url = "/api/task-comment-notifications/{$notifications->first()->id}/read";
+
+        $this->getJson('/api/task-comment-notifications/unread-count')->assertJsonPath('unread_count', 0);
+        $this->patchJson($url)->assertNotFound();
+
+        $this->actingAs($workspace->owner)->getJson('/api/task-comment-notifications/unread-count')
+            ->assertOk()->assertJsonPath('unread_count', 2);
+        $this->getJson('/api/task-comment-notifications')
+            ->assertJsonPath('data.0.read_at', null)
+            ->assertJsonPath('unread_count', 2);
+        $firstReadAt = $this->patchJson($url)->assertOk()->assertJsonPath('unread_count', 1)->json('read_at');
+        $this->assertNotNull($firstReadAt);
+        $this->patchJson($url)->assertOk()->assertJsonPath('read_at', $firstReadAt);
+        $this->getJson('/api/task-comment-notifications/unread-count')->assertJsonPath('unread_count', 1);
+        $this->getJson('/api/task-comment-notifications')
+            ->assertJsonPath('data.1.read_at', $firstReadAt)
+            ->assertJsonPath('unread_count', 1);
+    }
+
+    public function test_removed_member_cannot_read_or_mark_existing_notification(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $assignee = User::factory()->create();
+        $author = User::factory()->create();
+        WorkspaceMember::factory()->for($workspace)->for($assignee)->create();
+        WorkspaceMember::factory()->for($workspace)->for($author)->create();
+        $task = Task::factory()->for(Project::factory()->for($workspace))->assignedTo($assignee)->create();
+        $this->actingAs($author)->postJson($this->commentUrl($workspace, $task), ['body' => 'Cek'])->assertCreated();
+        $notification = TaskCommentNotification::query()->where('recipient_id', $assignee->id)->firstOrFail();
+        $workspace->members()->detach($assignee->id);
+
+        $this->actingAs($assignee)->getJson('/api/task-comment-notifications/unread-count')
+            ->assertJsonPath('unread_count', 0);
+        $this->patchJson("/api/task-comment-notifications/{$notification->id}/read")->assertNotFound();
+        $this->assertNull($notification->fresh()->read_at);
     }
 
     private function commentUrl(Workspace $workspace, Task $task): string

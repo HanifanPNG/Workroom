@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
-import { getCommentNotifications, type CommentNotification } from '@/api/client'
+import { getCommentNotifications, markCommentNotificationRead, type CommentNotification } from '@/api/client'
 
-export default function WorkroomCommentNotifications({ onOpenTask }: {
+export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCountChange }: {
   onOpenTask: (workspaceId: number, taskId: number) => void
+  onUnreadCountChange: (count: number) => void
 }) {
   const [notifications, setNotifications] = useState<CommentNotification[]>([])
   const [page, setPage] = useState(0)
@@ -11,6 +12,7 @@ export default function WorkroomCommentNotifications({ onOpenTask }: {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
+  const [openingId, setOpeningId] = useState<number | null>(null)
 
   useEffect(() => {
     let active = true
@@ -20,6 +22,7 @@ export default function WorkroomCommentNotifications({ onOpenTask }: {
         setNotifications(response.data)
         setPage(1)
         setLastPage(response.last_page)
+        onUnreadCountChange(response.unread_count)
         setError('')
       })
       .catch((reason: unknown) => {
@@ -27,7 +30,7 @@ export default function WorkroomCommentNotifications({ onOpenTask }: {
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [reload])
+  }, [reload, onUnreadCountChange])
 
   const loadMore = async () => {
     if (loading || page >= lastPage) return
@@ -41,11 +44,29 @@ export default function WorkroomCommentNotifications({ onOpenTask }: {
       })
       setPage(page + 1)
       setLastPage(response.last_page)
+      onUnreadCountChange(response.unread_count)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Notifikasi komentar belum dapat dimuat.')
     } finally {
       setLoading(false)
     }
+  }
+
+  const open = async (notification: CommentNotification) => {
+    if (openingId !== null) return
+    if (notification.read_at === null) {
+      setOpeningId(notification.id)
+      try {
+        const response = await markCommentNotificationRead(notification.id)
+        setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, read_at: response.read_at } : item))
+        onUnreadCountChange(response.unread_count)
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Notifikasi belum dapat ditandai dibaca.')
+      } finally {
+        setOpeningId(null)
+      }
+    }
+    onOpenTask(notification.workspace.id, notification.task.id)
   }
 
   return (
@@ -65,9 +86,12 @@ export default function WorkroomCommentNotifications({ onOpenTask }: {
       <ul className="divide-y divide-[var(--wr-line)]">
         {notifications.map((notification) => (
           <li key={notification.id}>
-            <button type="button" onClick={() => onOpenTask(notification.workspace.id, notification.task.id)} className="flex w-full flex-wrap items-start justify-between gap-2 px-5 py-4 text-left hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] sm:px-6">
+            <button type="button" disabled={openingId !== null} onClick={() => void open(notification)} className={`flex w-full flex-wrap items-start justify-between gap-2 px-5 py-4 text-left hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] disabled:opacity-60 sm:px-6 ${notification.read_at === null ? 'bg-[var(--wr-hover)]' : ''}`}>
               <span className="min-w-0">
-                <span className="block text-sm"><strong>{notification.actor}</strong> mengomentari task <strong>{notification.task.title}</strong></span>
+                <span className="block text-sm">
+                  {notification.read_at === null && <span aria-label="Belum dibaca" className="mr-2 inline-block size-2 rounded-full bg-[var(--wr-link)]" />}
+                  <strong>{notification.actor}</strong> mengomentari task <strong>{notification.task.title}</strong>
+                </span>
                 <span className="mt-1 block text-xs text-[var(--wr-faint)]">{notification.workspace.name}</span>
               </span>
               <time dateTime={notification.created_at} className="text-xs text-[var(--wr-faint)]">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(notification.created_at))}</time>
