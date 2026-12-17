@@ -13,6 +13,7 @@ const labels: Record<string, string> = {
   'project.created': 'membuat project',
   'task.created': 'membuat task',
   'task.updated': 'memperbarui task',
+  'task.commented': 'mengomentari task',
   'task.status_changed': 'mengubah status task',
   'task.assignee_changed': 'mengubah penanggung jawab task',
 }

@@ -4,6 +4,7 @@ import { getWorkspaceTeam, type Task, type TaskDetailsInput, type TaskStatus, ty
 import { cn } from '@/lib/utils'
 import { Status } from './workroom-task-display'
 import { filters, formatTaskDate } from './workroom-task-utils'
+import WorkroomTaskComments from './workroom-task-comments'
 
 interface WorkroomTaskDetailsProps {
   task: Task
@@ -300,6 +301,7 @@ export default function WorkroomTaskDetails({
           <div><dt className="text-xs text-[var(--wr-faint)]">Tenggat</dt><dd className="mt-1 font-semibold">{formatTaskDate(task.due_date)}</dd></div>
           {task.completed_at && <div><dt className="text-xs text-[var(--wr-faint)]">Selesai pada</dt><dd className="mt-1 font-semibold">{formatTaskDate(task.completed_at)}</dd></div>}
         </dl>
+        <WorkroomTaskComments workspaceId={workspaceId} taskId={task.id} />
       </div>
     </dialog>
   )

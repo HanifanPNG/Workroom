@@ -200,6 +200,27 @@ export interface Task {
   created_at?: string | null
 }
 
+export interface TaskComment {
+  id: number
+  body: string
+  author: { id: number; name: string } | null
+  created_at: string
+}
+
+export function getTaskComments(workspaceId: number, taskId: number, page = 1) {
+  return request<{ data: TaskComment[]; current_page: number; last_page: number }>(
+    `/api/workspaces/${workspaceId}/tasks/${taskId}/comments`,
+    { params: { page } },
+  )
+}
+
+export function createTaskComment(workspaceId: number, taskId: number, body: string) {
+  return request<ApiEnvelope<TaskComment>>(`/api/workspaces/${workspaceId}/tasks/${taskId}/comments`, {
+    method: 'POST',
+    data: { body },
+  })
+}
+
 export function getTasks(workspaceId: number, params: Record<string, unknown> = {}) {
   return request<ApiEnvelope<Task[]>>(`/api/workspaces/${workspaceId}/tasks`, { params })
 }

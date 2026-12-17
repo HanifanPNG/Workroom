@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\ProjectController;
+use App\Http\Controllers\Api\TaskCommentController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceActivityController;
 use App\Http\Controllers\Api\WorkspaceController;
@@ -48,6 +49,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);
             Route::patch('/tasks/{task}/assignee', [TaskController::class, 'updateAssignee']);
             Route::patch('/tasks/{task}/details', [TaskController::class, 'updateDetails']);
+            Route::get('/tasks/{task}/comments', [TaskCommentController::class, 'index']);
+            Route::post('/tasks/{task}/comments', [TaskCommentController::class, 'store'])->middleware('throttle:30,1');
 
             // Controller tetap memeriksa bahwa project benar-benar milik workspace ini.
             Route::post('/projects/{project}/tasks', [TaskController::class, 'store']);
