@@ -6,6 +6,12 @@ export interface User {
   email: string
   email_verified: boolean
   workspaces?: Workspace[]
+  workspace_quota: {
+    owned: number
+    max_owned: number
+    free_owned: number
+    max_free: number
+  }
 }
 
 export interface Workspace {
@@ -14,6 +20,7 @@ export interface Workspace {
   slug: string
   plan: string
   role: string
+  limits: { projects: number; members: number }
 }
 
 export interface Project {
@@ -38,6 +45,7 @@ export interface TeamInvitation {
 export interface WorkspaceTeam {
   members: TeamMember[]
   invitations: TeamInvitation[]
+  quota: { used: number; limit: number }
 }
 
 export interface IncomingInvitation {

@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { ArrowRight, FolderKanban, LoaderCircle, Plus } from 'lucide-react'
 import type { Project, Task, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
+import WorkroomProjectDialog from './workroom-project-dialog'
 
 interface WorkroomProjectsProps {
   workspace?: Workspace
@@ -26,90 +27,44 @@ export default function WorkroomProjects({
   onCreateProject,
   onOpenProject,
 }: WorkroomProjectsProps) {
-  const [showForm, setShowForm] = useState(false)
-  const [name, setName] = useState('')
-  const [description, setDescription] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const projectLimit = workspace?.limits.projects
+  const projectFull = hasProjects && projectLimit !== undefined && projects.length >= projectLimit
+  const [showDialog, setShowDialog] = useState(false)
   const [message, setMessage] = useState('')
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (saving || workspace?.role !== 'owner') return
-    if (!name.trim()) {
-      setError('Isi nama project terlebih dahulu.')
-      return
-    }
-    setSaving(true)
-    setError('')
-    try {
-      await onCreateProject(name.trim(), description.trim())
-      setName('')
-      setDescription('')
-      setShowForm(false)
-      setMessage('Project berhasil dibuat.')
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Project belum berhasil dibuat.')
-    } finally {
-      setSaving(false)
-    }
-  }
 
   return (
     <section aria-label="Daftar project">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold">Project workspace</h2>
-          <p className="mt-1 text-xs text-[var(--wr-faint)]">Ruang untuk mengelompokkan pekerjaan tim.</p>
+          <p className="mt-1 text-xs text-[var(--wr-faint)]">
+            Ruang untuk mengelompokkan pekerjaan tim.
+            {workspace && hasProjects && ` ${projects.length}/${projectLimit} project · Paket ${workspace.plan.toUpperCase()}.`}
+          </p>
         </div>
         {workspace?.role === 'owner' && (
           <button
             type="button"
-            onClick={() => { setShowForm((current) => !current); setError(''); setMessage('') }}
-            disabled={saving}
-            aria-expanded={showForm}
-            aria-controls="wr-project-form"
+            onClick={() => { setShowDialog(true); setMessage('') }}
+            aria-haspopup="dialog"
+            aria-expanded={showDialog}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] transition hover:opacity-80"
           >
-            <Plus aria-hidden="true" size={16} /> {showForm ? 'Tutup form' : 'Buat project'}
+            <Plus aria-hidden="true" size={16} /> Buat project
           </button>
         )}
       </div>
+      {projectFull && <p role="status" className="mb-4 text-xs text-[var(--wr-muted)]">Batas project paket {workspace?.plan.toUpperCase()} tercapai. Penambahan baru tidak tersedia.</p>}
       {message && <p role="status" className="mb-4 text-sm text-[var(--wr-link)]">{message}</p>}
-      {workspace?.role === 'owner' && showForm && (
-        <form id="wr-project-form" onSubmit={submit} className="wr-panel mb-4 grid gap-4 p-5 sm:p-6">
-          <div>
-            <h3 className="text-base font-semibold">Project baru</h3>
-            <p className="mt-1 text-xs text-[var(--wr-faint)]">Buat project terlebih dahulu; task dapat ditambahkan nanti.</p>
-          </div>
-          <label className="grid gap-1.5 text-xs font-semibold">
-            Nama project
-            <input
-              type="text"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              required
-              maxLength={100}
-              placeholder="Contoh: Website Baru"
-              className="h-11 w-full rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 text-sm font-medium text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
-            />
-          </label>
-          <label className="grid gap-1.5 text-xs font-semibold">
-            Deskripsi <span className="font-normal text-[var(--wr-faint)]">(opsional)</span>
-            <textarea
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              maxLength={2000}
-              rows={3}
-              placeholder="Apa yang akan dikerjakan tim?"
-              className="w-full resize-y rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 py-3 text-sm font-medium text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
-            />
-          </label>
-          {error && <p role="alert" className="text-xs text-[var(--wr-error-text)]">{error}</p>}
-          <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 justify-self-start rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
-            <Plus aria-hidden="true" size={16} /> {saving ? 'Menyimpan…' : 'Simpan project'}
-          </button>
-        </form>
+      {workspace?.role === 'owner' && showDialog && (
+        <WorkroomProjectDialog
+          workspace={workspace}
+          projectCount={projects.length}
+          hasProjects={hasProjects}
+          onClose={() => setShowDialog(false)}
+          onCreateProject={onCreateProject}
+          onCreated={() => { setShowDialog(false); setMessage('Project berhasil dibuat.') }}
+        />
       )}
       {workspace && !hasProjects && !projectError ? (
         <div className="wr-panel flex min-h-52 items-center justify-center gap-2 text-sm text-[var(--wr-faint)]">

@@ -8,6 +8,7 @@ use App\Http\Requests\StoreInvitationRequest;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -38,7 +39,14 @@ class InvitationController extends Controller
                 ])->all()
             : [];
 
-        return response()->json(['data' => ['members' => $members, 'invitations' => $invitations]]);
+        return response()->json(['data' => [
+            'members' => $members,
+            'invitations' => $invitations,
+            'quota' => [
+                'used' => WorkspaceLimits::occupiedSeats($workspace),
+                'limit' => WorkspaceLimits::members($workspace->plan),
+            ],
+        ]]);
     }
 
     public function store(StoreInvitationRequest $request, Workspace $workspace): JsonResponse
@@ -46,38 +54,48 @@ class InvitationController extends Controller
         abort_unless($workspace->isOwner($request->user()), 403, 'Hanya owner workspace yang dapat mengundang anggota.');
 
         $email = $request->validated('email');
-        $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
-        if ($invitee === null) {
-            return response()->json(['message' => 'Akun Workroom dengan email ini belum terdaftar.'], 422);
-        }
+        return DB::transaction(function () use ($workspace, $email): JsonResponse {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
-        if ($workspace->hasMember($invitee)) {
-            return response()->json(['message' => 'Pengguna ini sudah menjadi anggota workspace.'], 409);
-        }
+            if ($invitee === null) {
+                return response()->json(['message' => 'Akun Workroom dengan email ini belum terdaftar.'], 422);
+            }
 
-        $pending = $workspace->invitations()
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->whereNull('accepted_at')
-            ->latest()
-            ->first();
+            if ($workspace->hasMember($invitee)) {
+                return response()->json(['message' => 'Pengguna ini sudah menjadi anggota workspace.'], 409);
+            }
 
-        if ($pending !== null && ! $pending->isExpired()) {
-            return response()->json(['message' => 'Undangan untuk email ini masih menunggu jawaban.'], 409);
-        }
+            $pending = $workspace->invitations()
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->whereNull('accepted_at')
+                ->latest()
+                ->first();
 
-        $invitation = $workspace->invitations()->create([
-            'email' => $email,
-            'role' => WorkspaceRole::Member,
-            'token_hash' => hash('sha256', Str::random(40)),
-            'expires_at' => now()->addDays(7),
-        ]);
+            if ($pending !== null && ! $pending->isExpired()) {
+                return response()->json(['message' => 'Undangan untuk email ini masih menunggu jawaban.'], 409);
+            }
 
-        return response()->json(['data' => [
-            'id' => $invitation->id,
-            'email' => $invitation->email,
-            'expires_at' => $invitation->expires_at->toIso8601String(),
-        ]], 201);
+            $used = WorkspaceLimits::occupiedSeats($workspace);
+            $limit = WorkspaceLimits::members($workspace->plan);
+            if ($used >= $limit) {
+                return WorkspaceLimits::exceeded('members', $used, $limit);
+            }
+
+            $invitation = $workspace->invitations()->create([
+                'email' => $email,
+                'role' => WorkspaceRole::Member,
+                'token_hash' => hash('sha256', Str::random(40)),
+                'expires_at' => now()->addDays(7),
+            ]);
+
+            return response()->json(['data' => [
+                'id' => $invitation->id,
+                'email' => $invitation->email,
+                'expires_at' => $invitation->expires_at->toIso8601String(),
+            ]], 201);
+        });
     }
 
     public function pending(Request $request): JsonResponse
@@ -114,12 +132,19 @@ class InvitationController extends Controller
         abort_unless($user->hasVerifiedEmail(), 403, 'Verifikasi email sebelum menerima undangan.');
 
         $workspace = DB::transaction(function () use ($invitation, $user): Workspace {
+            $workspace = Workspace::query()->whereKey($invitation->workspace_id)->lockForUpdate()->firstOrFail();
             $invitation = Invitation::query()->whereKey($invitation->id)->lockForUpdate()->firstOrFail();
             abort_if($invitation->isAccepted(), 409, 'Undangan ini sudah diterima.');
             abort_if($invitation->isExpired(), 410, 'Undangan ini sudah kedaluwarsa.');
 
-            $workspace = Workspace::query()->findOrFail($invitation->workspace_id);
             abort_if($workspace->hasMember($user), 409, 'Kamu sudah menjadi anggota workspace ini.');
+
+            $limit = WorkspaceLimits::members($workspace->plan);
+            $members = $workspace->memberships()->count();
+            $occupied = WorkspaceLimits::occupiedSeats($workspace);
+            if ($members >= $limit || $occupied > $limit) {
+                abort(409, 'Batas anggota workspace tercapai. Hubungi owner workspace.');
+            }
 
             $workspace->members()->attach($user->id, [
                 'role' => WorkspaceRole::Member->value,

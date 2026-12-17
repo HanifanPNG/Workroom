@@ -24,6 +24,7 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
   const [success, setSuccess] = useState('')
   const [sending, setSending] = useState(false)
   const workspaceId = workspace?.id
+  const seatsFull = team !== null && team.quota.used >= team.quota.limit
 
   useEffect(() => {
     if (workspaceId === undefined) return
@@ -67,7 +68,10 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold">Tim workspace</h2>
-            <p className="mt-1 text-xs text-[var(--wr-faint)]">Anggota yang sudah bergabung di workspace aktif.</p>
+            <p className="mt-1 text-xs text-[var(--wr-faint)]">
+              Anggota yang sudah bergabung di workspace aktif.
+              {team && ` Slot terpakai: ${team.quota.used}/${team.quota.limit} (termasuk undangan aktif).`}
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="team-workspace" className="sr-only">Pilih workspace tim</label>
@@ -140,7 +144,8 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
               </p>
             </div>
           </div>
-          <form onSubmit={sendInvite} className="mt-5 flex flex-wrap gap-2">
+           {seatsFull && <p role="status" className="mt-4 text-xs text-[var(--wr-muted)]">Batas anggota dan undangan aktif paket {workspace.plan.toUpperCase()} tercapai.</p>}
+           <form onSubmit={sendInvite} className="mt-5 flex flex-wrap gap-2">
             <label htmlFor="team-invite-email" className="sr-only">Email anggota</label>
             <input
               id="team-invite-email"
@@ -152,7 +157,7 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
               autoComplete="email"
               className="h-10 min-w-0 flex-1 basis-52 rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 text-sm text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
             />
-            <button type="submit" disabled={sending} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
+             <button type="submit" disabled={sending || seatsFull} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
               <Mail aria-hidden="true" size={16} /> {sending ? 'Mengirim…' : 'Kirim undangan'}
             </button>
           </form>

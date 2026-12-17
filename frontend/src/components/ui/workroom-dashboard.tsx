@@ -334,6 +334,7 @@ export default function WorkroomDashboard({
               {view === 'workspaces' && (
                 <WorkroomWorkspaces
                   workspaces={workspaces}
+                  quota={user.workspace_quota}
                   activeWorkspaceId={workspace?.id}
                   onRefreshUser={onRefreshUser}
                   onOpenWorkspace={(id) => { selectWorkspace(id); navigate('overview') }}

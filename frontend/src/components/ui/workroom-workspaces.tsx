@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowRight, Check, LoaderCircle, Plus } from 'lucide-react'
-import { createWorkspace, type User, type Workspace } from '@/api/client'
+import { useState } from 'react'
+import { ArrowRight, Check, Plus } from 'lucide-react'
+import type { User, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
+import WorkroomPlanDialog from './workroom-plan-dialog'
 
 interface WorkroomWorkspacesProps {
   workspaces: Workspace[]
+  quota: User['workspace_quota']
   activeWorkspaceId?: number
   onOpenWorkspace: (id: number) => void
   onRefreshUser: () => Promise<User>
@@ -12,82 +14,42 @@ interface WorkroomWorkspacesProps {
 
 export default function WorkroomWorkspaces({
   workspaces,
+  quota,
   activeWorkspaceId,
   onOpenWorkspace,
   onRefreshUser,
 }: WorkroomWorkspacesProps) {
-  const [showForm, setShowForm] = useState(workspaces.length === 0)
-  const [name, setName] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [showPlanDialog, setShowPlanDialog] = useState(false)
   const [message, setMessage] = useState('')
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    if (saving) return
-    if (!name.trim()) {
-      setError('Isi nama workspace terlebih dahulu.')
-      return
-    }
-    setSaving(true)
-    setError('')
+  const created = async (id: number) => {
+    setShowPlanDialog(false)
     setMessage('')
     try {
-      const created = await createWorkspace(name.trim())
-      setName('')
-      setShowForm(false)
-      try {
-        await onRefreshUser()
-        onOpenWorkspace(created.data.id)
-      } catch {
-        setMessage('Workspace berhasil dibuat, tetapi daftar belum diperbarui. Muat ulang halaman untuk membukanya.')
-      }
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Workspace belum berhasil dibuat.')
-    } finally {
-      setSaving(false)
+      await onRefreshUser()
+      onOpenWorkspace(id)
+    } catch {
+      setMessage('Workspace berhasil dibuat, tetapi daftar belum diperbarui. Muat ulang halaman untuk membukanya.')
     }
   }
 
   return (
     <section aria-label="Daftar workspace">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-[var(--wr-muted)]">Workspace yang kamu buat menjadikanmu owner. Undangan yang diterima menjadikanmu member.</p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs text-[var(--wr-muted)]">
+          <p>Workspace yang kamu buat menjadikanmu owner. Undangan yang diterima menjadikanmu member.</p>
+        </div>
         <button
           type="button"
-          onClick={() => { setError(''); setMessage(''); setShowForm(true) }}
+          onClick={() => { setMessage(''); setShowPlanDialog(true) }}
+          aria-haspopup="dialog"
+          aria-expanded={showPlanDialog}
           className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)]"
         >
           <Plus aria-hidden="true" size={16} /> Buat workspace
         </button>
       </div>
-      {showForm && (
-        <form onSubmit={submit} className="wr-panel mb-4 p-5 sm:p-6">
-          <h2 className="text-base font-semibold">Workspace baru</h2>
-          <p className="mt-1 text-xs text-[var(--wr-muted)]">Kamu akan menjadi owner dan dapat mengundang anggota setelah workspace dibuat.</p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <label htmlFor="new-workspace-name" className="sr-only">Nama workspace</label>
-            <input
-              id="new-workspace-name"
-              type="text"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Nama workspace"
-              autoComplete="off"
-              maxLength={100}
-              required
-              disabled={saving}
-              className="h-10 min-w-0 flex-1 basis-52 rounded-full border border-[var(--wr-rim)] bg-[var(--wr-control)] px-4 text-sm text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
-            />
-            <button type="submit" disabled={saving} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
-              {saving ? <LoaderCircle aria-hidden="true" size={16} className="animate-spin motion-reduce:animate-none" /> : <Plus aria-hidden="true" size={16} />}
-              {saving ? 'Membuat…' : 'Buat workspace'}
-            </button>
-            <button type="button" disabled={saving} onClick={() => { setShowForm(false); setError('') }} className="h-10 rounded-full border border-[var(--wr-rim)] px-4 text-xs font-semibold disabled:opacity-60">Batal</button>
-          </div>
-          {error && <p role="alert" className="mt-3 text-xs text-[var(--wr-error-text)]">{error}</p>}
-        </form>
-      )}
+      {showPlanDialog && <WorkroomPlanDialog quota={quota} onClose={() => setShowPlanDialog(false)} onCreated={created} />}
       {message && <p role="status" className="mb-4 text-sm text-[var(--wr-link)]">{message}</p>}
       {workspaces.length === 0 ? (
         <div className="wr-panel grid min-h-52 place-content-center p-7 text-center">
