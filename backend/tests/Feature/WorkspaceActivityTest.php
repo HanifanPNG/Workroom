@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\WorkspacePlan;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\Workspace;
@@ -108,5 +109,26 @@ class WorkspaceActivityTest extends TestCase
         $this->actingAs($member)->postJson("/api/workspaces/{$workspace->id}/leave")->assertOk();
         $this->getJson("/api/workspaces/{$workspace->id}/team")->assertForbidden();
         $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'member.left']);
+    }
+
+    public function test_transfer_ownership_preserves_memberships_and_enforces_recipient_quotas(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $recipient = User::factory()->create();
+        $workspace->members()->attach($recipient->id, ['role' => 'member', 'joined_at' => now()]);
+        $owner = $workspace->owner;
+
+        $other = Workspace::factory()->for($recipient, 'owner')->create();
+        $this->actingAs($owner)->postJson("/api/workspaces/{$workspace->id}/transfer-ownership", ['user_id' => $recipient->id])
+            ->assertConflict();
+        $other->delete();
+
+        $this->postJson("/api/workspaces/{$workspace->id}/transfer-ownership", ['user_id' => $recipient->id])->assertOk();
+        $this->assertEquals($recipient->id, $workspace->fresh()->owner_id);
+        $this->assertTrue($workspace->fresh()->isOwner($recipient));
+        $this->assertFalse($workspace->fresh()->isOwner($owner));
+        $this->assertTrue($workspace->fresh()->hasMember($owner));
+        $this->assertSame(WorkspacePlan::Free, $workspace->fresh()->plan);
+        $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'workspace.owner_transferred']);
     }
 }

@@ -228,6 +228,10 @@ export function leaveWorkspace(workspaceId: number) {
   return request<{ message: string }>(`/api/workspaces/${workspaceId}/leave`, { method: 'POST' })
 }
 
+export function transferWorkspaceOwnership(workspaceId: number, userId: number) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}/transfer-ownership`, { method: 'POST', data: { user_id: userId } })
+}
+
 export function getPendingInvitations() {
   return request<ApiEnvelope<IncomingInvitation[]>>('/api/invitations')
 }

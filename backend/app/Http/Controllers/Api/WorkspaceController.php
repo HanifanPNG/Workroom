@@ -12,11 +12,43 @@ use App\Models\Workspace;
 use App\Support\WorkspaceActivityRecorder;
 use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class WorkspaceController extends Controller
 {
+    public function transferOwnership(Request $request, Workspace $workspace): JsonResponse
+    {
+        abort_unless($workspace->isOwner($request->user()), 403);
+        $validated = $request->validate(['user_id' => ['required', 'integer', 'exists:users,id']]);
+
+        DB::transaction(function () use ($workspace, $request, $validated): void {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            abort_unless($workspace->owner_id === $request->user()->id, 403);
+            $recipientId = (int) $validated['user_id'];
+            abort_if($recipientId === $workspace->owner_id, 409, 'Pilih anggota lain untuk menjadi owner.');
+            $users = User::query()->whereIn('id', [$workspace->owner_id, $recipientId])->orderBy('id')->lockForUpdate()->get();
+            $recipient = $users->firstWhere('id', $recipientId);
+            abort_unless($recipient !== null && $workspace->hasMember($recipient), 422, 'Penerima harus menjadi anggota workspace.');
+
+            $owned = Workspace::query()->where('owner_id', $recipientId);
+            abort_if((clone $owned)->count() >= WorkspaceLimits::WORKSPACES_PER_OWNER, 409, 'Penerima sudah memiliki 10 workspace.');
+            if ($workspace->plan === WorkspacePlan::Free) {
+                abort_if((clone $owned)->where('plan', WorkspacePlan::Free->value)->exists(), 409, 'Penerima sudah memiliki workspace Free.');
+            }
+
+            $previousOwnerId = $workspace->owner_id;
+            $workspace->owner_id = $recipientId;
+            $workspace->save();
+            $workspace->members()->updateExistingPivot($previousOwnerId, ['role' => WorkspaceRole::Member->value]);
+            $workspace->members()->updateExistingPivot($recipientId, ['role' => WorkspaceRole::Owner->value]);
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'workspace.owner_transferred', 'member', $recipientId, ['name' => $recipient->name]);
+        });
+
+        return response()->json(['message' => 'Kepemilikan workspace dipindahkan.']);
+    }
+
     public function show(Workspace $workspace): WorkspaceResource
     {
         // Middleware sudah memastikan user adalah anggota; cukup siapkan data respons.

@@ -7,6 +7,7 @@ import {
   cancelWorkspaceInvitation,
   removeWorkspaceMember,
   leaveWorkspace,
+  transferWorkspaceOwnership,
   type User,
   type Workspace,
   type WorkspaceTeam,
@@ -114,6 +115,24 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
     }
   }
 
+  const transferOwnership = async (memberId: number, name: string) => {
+    if (!workspace || busyMember !== null) return
+    if (!window.confirm(`Jadikan ${name} owner workspace? Kamu akan menjadi member.`)) return
+    setBusyMember(memberId)
+    setInviteError('')
+    try {
+      await transferWorkspaceOwnership(workspace.id, memberId)
+      teamCache.delete(workspace.id)
+      await onRefreshUser()
+      setReload((value) => value + 1)
+      setSuccess('Kepemilikan dipindahkan.')
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : 'Transfer belum berhasil.')
+    } finally {
+      setBusyMember(null)
+    }
+  }
+
   return (
     <div className="grid gap-4">
       <section className="wr-panel p-5 sm:p-6" aria-label="Tim workspace">
@@ -178,7 +197,10 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
                   {member.role === 'owner' ? 'Owner' : 'Member'}
                 </span>
                 {workspace.role === 'owner' && member.role !== 'owner' && (
-                  <button type="button" disabled={busyMember !== null} onClick={() => manageMember(member.id, false)} className="text-xs font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Hapus</button>
+                  <span className="flex gap-3">
+                    <button type="button" disabled={busyMember !== null} onClick={() => transferOwnership(member.id, member.name)} className="text-xs font-semibold text-[var(--wr-link)] disabled:opacity-50">Jadikan owner</button>
+                    <button type="button" disabled={busyMember !== null} onClick={() => manageMember(member.id, false)} className="text-xs font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Hapus</button>
+                  </span>
                 )}
               </li>
             ))}

@@ -33,6 +33,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->middleware('workspace.member')
         ->group(function (): void {
             Route::get('/', [WorkspaceController::class, 'show']);
+            Route::post('/transfer-ownership', [WorkspaceController::class, 'transferOwnership']);
             Route::get('/tasks', [TaskController::class, 'index']);
             Route::get('/projects', [ProjectController::class, 'index']);
             Route::post('/projects', [ProjectController::class, 'store']);
