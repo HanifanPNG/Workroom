@@ -88,4 +88,25 @@ class WorkspaceActivityTest extends TestCase
         $this->actingAs($invitee)->postJson("/api/invitations/{$invitation->id}/accept")->assertStatus(410);
         $this->getJson('/api/invitations')->assertJsonCount(0, 'data');
     }
+
+    public function test_owner_removes_member_and_member_can_leave_but_owner_cannot(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $member = User::factory()->create();
+        $workspace->members()->attach($member->id, ['role' => 'member', 'joined_at' => now()]);
+        $owner = $workspace->owner;
+
+        $this->actingAs($member)
+            ->deleteJson("/api/workspaces/{$workspace->id}/members/{$owner->id}")->assertForbidden();
+        $this->actingAs($owner)
+            ->deleteJson("/api/workspaces/{$workspace->id}/members/{$owner->id}")->assertConflict();
+        $this->deleteJson("/api/workspaces/{$workspace->id}/members/{$member->id}")->assertOk();
+        $this->assertFalse($workspace->hasMember($member));
+
+        $workspace->members()->attach($member->id, ['role' => 'member', 'joined_at' => now()]);
+        $this->postJson("/api/workspaces/{$workspace->id}/leave")->assertConflict();
+        $this->actingAs($member)->postJson("/api/workspaces/{$workspace->id}/leave")->assertOk();
+        $this->getJson("/api/workspaces/{$workspace->id}/team")->assertForbidden();
+        $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'member.left']);
+    }
 }

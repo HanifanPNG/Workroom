@@ -242,4 +242,33 @@ class InvitationController extends Controller
 
         return response()->json(['message' => 'Undangan dibatalkan.']);
     }
+
+    public function removeMember(Request $request, Workspace $workspace, User $member): JsonResponse
+    {
+        abort_unless($workspace->isOwner($request->user()), 403);
+        abort_if($workspace->owner_id === $member->id, 409, 'Transfer kepemilikan sebelum menghapus owner.');
+        DB::transaction(function () use ($workspace, $member, $request): void {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            abort_if($workspace->owner_id === $member->id, 409, 'Transfer kepemilikan sebelum menghapus owner.');
+            abort_unless($workspace->hasMember($member), 404);
+            $workspace->members()->detach($member->id);
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'member.removed', 'member', $member->id, ['name' => $member->name]);
+        });
+
+        return response()->json(['message' => 'Anggota dihapus dari workspace.']);
+    }
+
+    public function leave(Request $request, Workspace $workspace): JsonResponse
+    {
+        abort_if($workspace->owner_id === $request->user()->id, 409, 'Owner harus mentransfer kepemilikan terlebih dahulu.');
+        DB::transaction(function () use ($workspace, $request): void {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            abort_if($workspace->owner_id === $request->user()->id, 409, 'Owner harus mentransfer kepemilikan terlebih dahulu.');
+            abort_unless($workspace->hasMember($request->user()), 404);
+            $workspace->members()->detach($request->user()->id);
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'member.left', 'member', $request->user()->id, ['name' => $request->user()->name]);
+        });
+
+        return response()->json(['message' => 'Kamu sudah keluar dari workspace.']);
+    }
 }

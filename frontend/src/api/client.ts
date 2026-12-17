@@ -220,6 +220,14 @@ export function cancelWorkspaceInvitation(workspaceId: number, invitationId: num
   return request<{ message: string }>(`/api/workspaces/${workspaceId}/invitations/${invitationId}`, { method: 'DELETE' })
 }
 
+export function removeWorkspaceMember(workspaceId: number, memberId: number) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}/members/${memberId}`, { method: 'DELETE' })
+}
+
+export function leaveWorkspace(workspaceId: number) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}/leave`, { method: 'POST' })
+}
+
 export function getPendingInvitations() {
   return request<ApiEnvelope<IncomingInvitation[]>>('/api/invitations')
 }

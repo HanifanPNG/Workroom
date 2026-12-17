@@ -5,18 +5,23 @@ import {
   inviteWorkspaceMember,
   resendWorkspaceInvitation,
   cancelWorkspaceInvitation,
+  removeWorkspaceMember,
+  leaveWorkspace,
+  type User,
   type Workspace,
   type WorkspaceTeam,
 } from '@/api/client'
 
 interface WorkroomTeamProps {
+  user: User
   workspace: Workspace | undefined
   workspaces: Workspace[]
   teamCache: Map<number, WorkspaceTeam>
   onSelectWorkspace: (id: number) => void
+  onRefreshUser: () => Promise<User>
 }
 
-export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelectWorkspace }: WorkroomTeamProps) {
+export default function WorkroomTeam({ user, workspace, workspaces, teamCache, onSelectWorkspace, onRefreshUser }: WorkroomTeamProps) {
   const [team, setTeam] = useState<WorkspaceTeam | null>(() => workspace ? teamCache.get(workspace.id) ?? null : null)
   const [loading, setLoading] = useState(() => workspace !== undefined && !teamCache.has(workspace.id))
   const [reload, setReload] = useState(0)
@@ -26,6 +31,7 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
   const [success, setSuccess] = useState('')
   const [sending, setSending] = useState(false)
   const [busyInvitation, setBusyInvitation] = useState<number | null>(null)
+  const [busyMember, setBusyMember] = useState<number | null>(null)
   const workspaceId = workspace?.id
   const seatsFull = team !== null && team.quota.used >= team.quota.limit
 
@@ -83,6 +89,28 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
       setInviteError(reason instanceof Error ? reason.message : 'Tindakan belum berhasil.')
     } finally {
       setBusyInvitation(null)
+    }
+  }
+
+  const manageMember = async (memberId: number, leave: boolean) => {
+    if (!workspace || busyMember !== null) return
+    if (!window.confirm(leave ? 'Keluar dari workspace ini?' : 'Hapus anggota dari workspace ini?')) return
+    setBusyMember(memberId)
+    setInviteError('')
+    try {
+      if (leave) {
+        await leaveWorkspace(workspace.id)
+        teamCache.delete(workspace.id)
+        await onRefreshUser()
+      } else {
+        await removeWorkspaceMember(workspace.id, memberId)
+        setSuccess('Anggota dihapus.')
+        setReload((value) => value + 1)
+      }
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : 'Tindakan belum berhasil.')
+    } finally {
+      setBusyMember(null)
     }
   }
 
@@ -149,10 +177,16 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
                 <span className="shrink-0 text-xs font-semibold capitalize text-[var(--wr-muted)]">
                   {member.role === 'owner' ? 'Owner' : 'Member'}
                 </span>
+                {workspace.role === 'owner' && member.role !== 'owner' && (
+                  <button type="button" disabled={busyMember !== null} onClick={() => manageMember(member.id, false)} className="text-xs font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Hapus</button>
+                )}
               </li>
             ))}
           </ul>
         ) : null}
+        {workspace?.role === 'member' && (
+          <button type="button" disabled={busyMember !== null} onClick={() => manageMember(user.id, true)} className="mt-5 text-xs font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Keluar dari workspace</button>
+        )}
       </section>
 
       {workspace?.role === 'owner' && (

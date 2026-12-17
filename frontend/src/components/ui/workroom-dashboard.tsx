@@ -350,6 +350,7 @@ export default function WorkroomDashboard({
                   workspaces={workspaces}
                   teamCache={teamCache}
                   onSelectWorkspace={selectWorkspace}
+                  onRefreshUser={onRefreshUser}
                   onLogout={onLogout}
                 />
               )}

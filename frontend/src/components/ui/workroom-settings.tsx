@@ -11,6 +11,7 @@ interface WorkroomSettingsProps {
   workspaces: Workspace[]
   teamCache: Map<number, WorkspaceTeam>
   onSelectWorkspace: (id: number) => void
+  onRefreshUser: () => Promise<User>
   onLogout: () => void
 }
 
@@ -22,6 +23,7 @@ export default function WorkroomSettings({
   workspaces,
   teamCache,
   onSelectWorkspace,
+  onRefreshUser,
   onLogout,
 }: WorkroomSettingsProps) {
   return (
@@ -68,7 +70,7 @@ export default function WorkroomSettings({
           </button>
         </section>
       ) : (
-        <WorkroomTeam key={workspace?.id ?? 'none'} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} />
+        <WorkroomTeam key={workspace?.id ?? 'none'} user={user} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} onRefreshUser={onRefreshUser} />
       )}
     </div>
   )
