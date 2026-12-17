@@ -9,6 +9,7 @@ use App\Http\Requests\StoreWorkspaceRequest;
 use App\Http\Resources\WorkspaceResource;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Support\WorkspaceActivityRecorder;
 use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,7 @@ class WorkspaceController extends Controller
                 'role' => WorkspaceRole::Owner->value,
                 'joined_at' => now(),
             ]);
+            WorkspaceActivityRecorder::record($workspace, $user, 'workspace.created', 'workspace', $workspace->id, ['name' => $workspace->name]);
 
             return $workspace->load('owner');
         });

@@ -7,6 +7,7 @@ use App\Http\Requests\StoreProjectRequest;
 use App\Http\Resources\ProjectResource;
 use App\Models\Project;
 use App\Models\Workspace;
+use App\Support\WorkspaceActivityRecorder;
 use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -32,7 +33,10 @@ class ProjectController extends Controller
                 return WorkspaceLimits::exceeded('projects', $used, $limit);
             }
 
-            return $workspace->projects()->create($request->safe()->only(['name', 'description']));
+            $project = $workspace->projects()->create($request->safe()->only(['name', 'description']));
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'project.created', 'project', $project->id, ['name' => $project->name]);
+
+            return $project;
         });
 
         if ($result instanceof JsonResponse) {
