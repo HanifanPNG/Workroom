@@ -40,6 +40,8 @@ export interface TeamInvitation {
   id: number
   email: string
   expires_at: string
+  created_at?: string
+  email_sent?: boolean
 }
 
 export interface WorkspaceTeam {
@@ -208,6 +210,14 @@ export function inviteWorkspaceMember(workspaceId: number, email: string) {
     method: 'POST',
     data: { email },
   })
+}
+
+export function resendWorkspaceInvitation(workspaceId: number, invitationId: number) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}/invitations/${invitationId}/resend`, { method: 'POST' })
+}
+
+export function cancelWorkspaceInvitation(workspaceId: number, invitationId: number) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}/invitations/${invitationId}`, { method: 'DELETE' })
 }
 
 export function getPendingInvitations() {

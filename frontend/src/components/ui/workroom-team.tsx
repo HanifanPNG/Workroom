@@ -3,6 +3,8 @@ import { Check, LoaderCircle, Mail, RefreshCw, UsersRound } from 'lucide-react'
 import {
   getWorkspaceTeam,
   inviteWorkspaceMember,
+  resendWorkspaceInvitation,
+  cancelWorkspaceInvitation,
   type Workspace,
   type WorkspaceTeam,
 } from '@/api/client'
@@ -23,6 +25,7 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
   const [inviteError, setInviteError] = useState('')
   const [success, setSuccess] = useState('')
   const [sending, setSending] = useState(false)
+  const [busyInvitation, setBusyInvitation] = useState<number | null>(null)
   const workspaceId = workspace?.id
   const seatsFull = team !== null && team.quota.used >= team.quota.limit
 
@@ -51,14 +54,35 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
     setInviteError('')
     setSuccess('')
     try {
-      await inviteWorkspaceMember(workspace.id, email.trim())
+      const response = await inviteWorkspaceMember(workspace.id, email.trim())
       setEmail('')
-      setSuccess('Undangan terkirim. Penerima dapat menyetujuinya dari menu Notifikasi.')
+      setSuccess(response.data.email_sent
+        ? 'Email undangan terkirim. Penerima dapat menerimanya di Notifikasi.'
+        : 'Undangan dibuat, tetapi email belum terkirim. Coba kirim ulang nanti.')
       setReload((value) => value + 1)
     } catch (reason) {
       setInviteError(reason instanceof Error ? reason.message : 'Undangan belum berhasil dikirim.')
     } finally {
       setSending(false)
+    }
+  }
+
+  const manageInvitation = async (invitationId: number, action: 'resend' | 'cancel') => {
+    if (!workspace || busyInvitation !== null) return
+    if (action === 'cancel' && !window.confirm('Batalkan undangan ini? Slot anggota akan tersedia kembali.')) return
+    setBusyInvitation(invitationId)
+    setInviteError('')
+    setSuccess('')
+    try {
+      const response = action === 'resend'
+        ? await resendWorkspaceInvitation(workspace.id, invitationId)
+        : await cancelWorkspaceInvitation(workspace.id, invitationId)
+      setSuccess(response.message)
+      setReload((value) => value + 1)
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : 'Tindakan belum berhasil.')
+    } finally {
+      setBusyInvitation(null)
     }
   }
 
@@ -140,7 +164,7 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
             <div>
               <h2 className="text-base font-semibold">Undang anggota</h2>
               <p className="mt-1 text-xs leading-5 text-[var(--wr-faint)]">
-                Undang akun Workroom yang sudah terdaftar. Mereka bergabung ke workspace setelah menerima undangan di Notifikasi.
+                 Undang melalui email. Penerima dapat mendaftar terlebih dahulu, lalu menerima undangan di Notifikasi.
               </p>
             </div>
           </div>
@@ -170,7 +194,11 @@ export default function WorkroomTeam({ workspace, workspaces, teamCache, onSelec
                 {team.invitations.map((invitation) => (
                   <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--wr-control)] px-4 py-3 text-xs">
                     <span className="break-all font-semibold">{invitation.email}</span>
-                    <span className="text-[var(--wr-faint)]">Berlaku sampai {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(invitation.expires_at))}</span>
+                     <span className="text-[var(--wr-faint)]">Berlaku sampai {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(invitation.expires_at))}</span>
+                     <span className="flex gap-3">
+                       <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'resend')} className="font-semibold text-[var(--wr-link)] disabled:opacity-50">Kirim ulang</button>
+                       <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'cancel')} className="font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Batalkan</button>
+                     </span>
                   </li>
                 ))}
               </ul>

@@ -27,6 +27,7 @@ class WorkspaceLimits
         return $workspace->memberships()->count()
             + $workspace->invitations()
                 ->whereNull('accepted_at')
+                ->whereNull('cancelled_at')
                 ->where('expires_at', '>', now())
                 ->count();
     }

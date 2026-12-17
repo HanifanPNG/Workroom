@@ -38,6 +38,8 @@ Route::middleware('auth:sanctum')->group(function (): void {
             Route::post('/projects', [ProjectController::class, 'store']);
             Route::get('/team', [InvitationController::class, 'team']);
             Route::post('/invitations', [InvitationController::class, 'store']);
+            Route::post('/invitations/{invitation}/resend', [InvitationController::class, 'resend']);
+            Route::delete('/invitations/{invitation}', [InvitationController::class, 'cancel']);
             Route::patch('/tasks/{task}/status', [TaskController::class, 'updateStatus']);
             Route::patch('/tasks/{task}/assignee', [TaskController::class, 'updateAssignee']);
             Route::patch('/tasks/{task}/details', [TaskController::class, 'updateDetails']);

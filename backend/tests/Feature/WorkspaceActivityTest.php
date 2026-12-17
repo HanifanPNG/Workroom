@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\WorkspaceInvitationNotification;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
@@ -68,5 +69,23 @@ class WorkspaceActivityTest extends TestCase
         $invitation = $workspace->invitations()->firstOrFail();
         $this->postJson("/api/invitations/{$invitation->id}/accept")->assertOk();
         $this->assertTrue($workspace->hasMember($invitee));
+    }
+
+    public function test_owner_can_resend_and_cancel_an_invitation_without_keeping_its_seat(): void
+    {
+        Notification::fake();
+        $workspace = Workspace::factory()->create();
+        $invitee = User::factory()->create();
+        $this->actingAs($workspace->owner)->postJson("/api/workspaces/{$workspace->id}/invitations", ['email' => $invitee->email])->assertCreated();
+        $invitation = $workspace->invitations()->firstOrFail();
+        $this->postJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}/resend")->assertStatus(429);
+        DB::table('invitations')->where('id', $invitation->id)->update(['updated_at' => now()->subMinutes(2)]);
+        $this->postJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}/resend")->assertOk();
+        Notification::assertSentToTimes($invitee, WorkspaceInvitationNotification::class, 2);
+
+        $this->deleteJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}")->assertOk();
+        $this->getJson("/api/workspaces/{$workspace->id}/team")->assertJsonPath('data.quota.used', 1);
+        $this->actingAs($invitee)->postJson("/api/invitations/{$invitation->id}/accept")->assertStatus(410);
+        $this->getJson('/api/invitations')->assertJsonCount(0, 'data');
     }
 }

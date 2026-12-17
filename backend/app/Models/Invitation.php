@@ -14,7 +14,7 @@ class Invitation extends Model
     use HasFactory;
 
     protected $fillable = [
-        'workspace_id', 'email', 'role', 'token_hash', 'expires_at', 'accepted_at',
+        'workspace_id', 'email', 'role', 'token_hash', 'expires_at', 'accepted_at', 'cancelled_at',
     ];
 
     protected $hidden = ['token_hash'];
@@ -27,6 +27,7 @@ class Invitation extends Model
         'role' => WorkspaceRole::class,
         'expires_at' => 'datetime',
         'accepted_at' => 'datetime',
+        'cancelled_at' => 'datetime',
     ];
 
     /** @return BelongsTo<Workspace, $this> */

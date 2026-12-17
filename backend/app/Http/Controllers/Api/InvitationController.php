@@ -32,6 +32,7 @@ class InvitationController extends Controller
         $invitations = $workspace->isOwner($request->user())
             ? $workspace->invitations()
                 ->whereNull('accepted_at')
+                ->whereNull('cancelled_at')
                 ->where('expires_at', '>', now())
                 ->latest()
                 ->get()
@@ -39,6 +40,7 @@ class InvitationController extends Controller
                     'id' => $invitation->id,
                     'email' => $invitation->email,
                     'expires_at' => $invitation->expires_at->toIso8601String(),
+                    'created_at' => $invitation->created_at->toIso8601String(),
                 ])->all()
             : [];
 
@@ -69,6 +71,7 @@ class InvitationController extends Controller
             $pending = $workspace->invitations()
                 ->whereRaw('LOWER(email) = ?', [$email])
                 ->whereNull('accepted_at')
+                ->whereNull('cancelled_at')
                 ->latest()
                 ->first();
 
@@ -139,6 +142,7 @@ class InvitationController extends Controller
         $invitations = Invitation::query()
             ->whereRaw('LOWER(email) = ?', [$email])
             ->whereNull('accepted_at')
+            ->whereNull('cancelled_at')
             ->where('expires_at', '>', now())
             ->whereHas('workspace')
             ->with('workspace')
@@ -166,6 +170,7 @@ class InvitationController extends Controller
             $workspace = Workspace::query()->whereKey($invitation->workspace_id)->lockForUpdate()->firstOrFail();
             $invitation = Invitation::query()->whereKey($invitation->id)->lockForUpdate()->firstOrFail();
             abort_if($invitation->isAccepted(), 409, 'Undangan ini sudah diterima.');
+            abort_if($invitation->cancelled_at !== null, 410, 'Undangan ini telah dibatalkan.');
             abort_if($invitation->isExpired(), 410, 'Undangan ini sudah kedaluwarsa.');
 
             abort_if($workspace->hasMember($user), 409, 'Kamu sudah menjadi anggota workspace ini.');
@@ -188,5 +193,53 @@ class InvitationController extends Controller
         });
 
         return response()->json(['data' => ['workspace_id' => $workspace->id]]);
+    }
+
+    public function resend(Request $request, Workspace $workspace, Invitation $invitation): JsonResponse
+    {
+        abort_unless($workspace->isOwner($request->user()), 403);
+        $result = DB::transaction(function () use ($workspace, $invitation, $request): Invitation {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            $invitation = $workspace->invitations()->whereKey($invitation->id)->lockForUpdate()->firstOrFail();
+            abort_if($invitation->isAccepted() || $invitation->isExpired() || $invitation->cancelled_at !== null, 409, 'Undangan tidak aktif.');
+            abort_if($invitation->updated_at->greaterThan(now()->subMinute()), 429, 'Tunggu satu menit sebelum mengirim ulang.');
+            $invitation->touch();
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'invitation.resent', 'invitation', $invitation->id, ['email' => $invitation->email]);
+
+            return $invitation->load('workspace');
+        });
+
+        $invitee = User::query()->whereRaw('LOWER(email) = ?', [$result->email])->first();
+        $url = rtrim((string) config('cors.allowed_origins.0'), '/').'/?'.http_build_query([
+            'invitation' => $result->id, 'email' => $result->email, 'register' => $invitee === null ? '1' : null,
+        ]);
+        try {
+            $notification = new WorkspaceInvitationNotification($result->workspace->name, $request->user()->name, $url, $result->expires_at->format('d M Y H:i'));
+            if ($invitee !== null) {
+                $invitee->notify($notification);
+            } else {
+                Notification::route('mail', $result->email)->notify($notification);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json(['message' => 'Email belum berhasil dikirim. Silakan coba lagi nanti.'], 503);
+        }
+
+        return response()->json(['message' => 'Email undangan dikirim ulang.']);
+    }
+
+    public function cancel(Request $request, Workspace $workspace, Invitation $invitation): JsonResponse
+    {
+        abort_unless($workspace->isOwner($request->user()), 403);
+        DB::transaction(function () use ($workspace, $invitation, $request): void {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            $invitation = $workspace->invitations()->whereKey($invitation->id)->lockForUpdate()->firstOrFail();
+            abort_if($invitation->isAccepted() || $invitation->cancelled_at !== null, 409, 'Undangan tidak aktif.');
+            $invitation->update(['cancelled_at' => now()]);
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'invitation.cancelled', 'invitation', $invitation->id, ['email' => $invitation->email]);
+        });
+
+        return response()->json(['message' => 'Undangan dibatalkan.']);
     }
 }
