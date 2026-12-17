@@ -8,6 +8,8 @@ use App\Http\Requests\StoreInvitationRequest;
 use App\Models\Invitation;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Notifications\WorkspaceInvitationNotification;
+use App\Support\WorkspaceActivityRecorder;
 use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -55,7 +57,7 @@ class InvitationController extends Controller
 
         $email = $request->validated('email');
 
-        return DB::transaction(function () use ($workspace, $email): JsonResponse {
+        $result = DB::transaction(function () use ($workspace, $email, $request): JsonResponse|Invitation {
             $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
             $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
@@ -89,13 +91,35 @@ class InvitationController extends Controller
                 'token_hash' => hash('sha256', Str::random(40)),
                 'expires_at' => now()->addDays(7),
             ]);
+            WorkspaceActivityRecorder::record($workspace, $request->user(), 'invitation.created', 'invitation', $invitation->id, ['email' => $email]);
 
-            return response()->json(['data' => [
-                'id' => $invitation->id,
-                'email' => $invitation->email,
-                'expires_at' => $invitation->expires_at->toIso8601String(),
-            ]], 201);
+            return $invitation->load('workspace');
         });
+
+        if ($result instanceof JsonResponse) {
+            return $result;
+        }
+
+        $emailSent = true;
+        try {
+            $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->firstOrFail();
+            $invitee->notify(new WorkspaceInvitationNotification(
+                $result->workspace->name,
+                $request->user()->name,
+                rtrim((string) config('cors.allowed_origins.0'), '/').'/?invitation='.$result->id,
+                $result->expires_at->format('d M Y H:i'),
+            ));
+        } catch (\Throwable $exception) {
+            report($exception);
+            $emailSent = false;
+        }
+
+        return response()->json(['data' => [
+            'id' => $result->id,
+            'email' => $result->email,
+            'expires_at' => $result->expires_at->toIso8601String(),
+            'email_sent' => $emailSent,
+        ]], 201);
     }
 
     public function pending(Request $request): JsonResponse
@@ -151,6 +175,7 @@ class InvitationController extends Controller
                 'joined_at' => now(),
             ]);
             $invitation->update(['accepted_at' => now()]);
+            WorkspaceActivityRecorder::record($workspace, $user, 'member.joined', 'member', $user->id, ['name' => $user->name]);
 
             return $workspace;
         });

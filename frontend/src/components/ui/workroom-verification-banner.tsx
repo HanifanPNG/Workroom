@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import { resendVerificationEmail, type User } from '@/api/client'
 
-export default function WorkroomVerificationBanner({ email, onRefreshUser }: {
-  email: string
+export default function WorkroomVerificationBanner({ onRefreshUser }: {
   onRefreshUser: () => Promise<User>
 }) {
   const [sending, setSending] = useState(false)

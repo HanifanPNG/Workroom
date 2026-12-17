@@ -70,7 +70,7 @@ export default function WorkroomDashboard({
   onLogout,
   onRefreshUser,
 }: WorkroomDashboardProps) {
-  const [view, setView] = useState<View>('overview')
+  const [view, setView] = useState<View>(() => new URLSearchParams(window.location.search).has('invitation') ? 'notifications' : 'overview')
   const [settingsTab, setSettingsTab] = useState<'profile' | 'team'>('profile')
   const [invitations, setInvitations] = useState<IncomingInvitation[]>([])
   const [invitationReload, setInvitationReload] = useState(0)
@@ -239,7 +239,7 @@ export default function WorkroomDashboard({
          <main className="px-4 pb-28 sm:px-7 lg:px-9 lg:pb-12 xl:px-11">
            <WorkroomPageToolbar view={view} user={user} workspace={workspace} workspaces={workspaces} isLoading={isLoading} isRefreshing={isRefreshing} onSelectWorkspace={selectWorkspace} onRefresh={onRefresh} />
 
-           {!user.email_verified && <WorkroomVerificationBanner email={user.email} onRefreshUser={onRefreshUser} />}
+            {!user.email_verified && <WorkroomVerificationBanner onRefreshUser={onRefreshUser} />}
           {logoutError && (
             <p role="alert" className="mb-4 rounded-xl bg-[var(--wr-error)] px-4 py-3 text-[13px] text-[var(--wr-error-text)]">
               {logoutError}
