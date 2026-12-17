@@ -319,6 +319,8 @@ export default function WorkroomDashboard({
                   taskScope={taskScope}
                   filter={filter}
                   query={query}
+                  userId={user.id}
+                  onUpdateStatus={onUpdateTaskStatus}
                   onRefresh={onRefresh}
                   onOpenTaskForm={() => { setShowTaskForm(true); setTaskMessage('') }}
                   onCancelTaskForm={() => setShowTaskForm(false)}

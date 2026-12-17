@@ -1,11 +1,18 @@
-import { LoaderCircle, Plus, Search } from 'lucide-react'
-import type { NewTask, Project, Task, Workspace } from '@/api/client'
+import { useState } from 'react'
+import { LayoutList, LoaderCircle, Plus, Search, Columns3 } from 'lucide-react'
+import type { NewTask, Project, Task, TaskStatus, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
 import WorkroomTaskForm from './workroom-task-form'
 import { TaskRows } from './workroom-task-display'
 import { filters, type TaskFilter } from './workroom-task-utils'
 
 export type TaskScope = 'all' | 'mine'
+type TaskView = 'list' | 'board'
+const columns: { status: TaskStatus; label: string }[] = [
+  { status: 'todo', label: 'Belum mulai' },
+  { status: 'in_progress', label: 'Dalam proses' },
+  { status: 'done', label: 'Selesai' },
+]
 
 interface WorkroomTasksProps {
   workspace?: Workspace
@@ -25,6 +32,8 @@ interface WorkroomTasksProps {
   taskScope: TaskScope
   filter: TaskFilter
   query: string
+  userId: number
+  onUpdateStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onRefresh: () => void
   onOpenTaskForm: () => void
   onCancelTaskForm: () => void
@@ -63,8 +72,28 @@ export default function WorkroomTasks({
   hasData, hasProjects, isLoading, projectError, taskMessage, showTaskForm,
   selectedProjectId, taskScope, filter, query, onRefresh, onOpenTaskForm,
   onCancelTaskForm, onCreateTask, onClearProject, onScopeChange, onFilterChange,
-  onQueryChange, onOpenTask,
+  onQueryChange, onOpenTask, userId, onUpdateStatus,
 }: WorkroomTasksProps) {
+  const [taskView, setTaskView] = useState<TaskView>('list')
+  const [movingTaskId, setMovingTaskId] = useState<number | null>(null)
+  const [moveError, setMoveError] = useState('')
+  const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null)
+
+  const moveTask = async (taskId: number, status: TaskStatus) => {
+    const task = tasks.find((item) => item.id === taskId)
+    if (!task || task.assignee?.id !== userId || task.status === status || movingTaskId !== null) return
+    setMovingTaskId(taskId)
+    setMoveError('')
+    try {
+      await onUpdateStatus(taskId, status)
+    } catch (reason) {
+      setMoveError(reason instanceof Error ? reason.message : 'Status task belum dapat diubah.')
+    } finally {
+      setMovingTaskId(null)
+      setDropStatus(null)
+    }
+  }
+
   return (
     <section className="wr-panel overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--wr-line)] p-5 sm:p-6">
@@ -138,12 +167,17 @@ export default function WorkroomTasks({
             <span className="text-[11px] tabular-nums opacity-75">{hasData ? scope.count : '—'}</span>
           </FilterButton>
         ))}
+        <div className="ml-auto flex gap-1 rounded-full bg-[var(--wr-control)] p-1" role="group" aria-label="Tampilan task">
+          <button type="button" onClick={() => setTaskView('list')} aria-pressed={taskView === 'list'} className={cn('inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold', taskView === 'list' ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]' : 'text-[var(--wr-muted)]')}><LayoutList aria-hidden="true" size={15} /> Daftar</button>
+          <button type="button" onClick={() => { onFilterChange('all'); setTaskView('board') }} aria-pressed={taskView === 'board'} className={cn('inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold', taskView === 'board' ? 'bg-[var(--wr-text)] text-[var(--wr-pill-text)]' : 'text-[var(--wr-muted)]')}><Columns3 aria-hidden="true" size={15} /> Kanban</button>
+        </div>
       </div>
-      <div className="flex gap-2 overflow-x-auto p-4 sm:px-6" role="group" aria-label="Filter status task">
+      {taskView === 'list' && <div className="flex gap-2 overflow-x-auto p-4 sm:px-6" role="group" aria-label="Filter status task">
         {filters.map((item) => (
           <FilterButton key={item.id} active={filter === item.id} onClick={() => onFilterChange(item.id)} className="shrink-0">{item.label}</FilterButton>
         ))}
-      </div>
+      </div>}
+      {moveError && <p role="alert" className="px-5 py-2 text-xs text-[var(--wr-error-text)]">{moveError}</p>}
       {isLoading ? (
         <div className="flex min-h-52 items-center justify-center gap-2 text-[13px] text-[var(--wr-faint)]">
           <LoaderCircle aria-hidden="true" size={17} className="animate-spin motion-reduce:animate-none" /> Memuat task…
@@ -152,6 +186,47 @@ export default function WorkroomTasks({
         <p className="grid min-h-52 place-items-center px-5 text-center text-[13px] text-[var(--wr-faint)]">
           {workspaces.length ? 'Task belum dapat ditampilkan.' : 'Belum ada workspace untuk menampilkan task.'}
         </p>
+      ) : taskView === 'board' ? (
+        <div className="grid gap-4 p-4 md:grid-cols-3 sm:p-6" aria-label="Papan Kanban">
+          {columns.map(({ status, label }) => {
+            const columnTasks = shownTasks.filter((task) => task.status === status)
+            return (
+              <section
+                key={status}
+                aria-label={`${label}, ${columnTasks.length} task`}
+                onDragOver={(event) => { if (event.dataTransfer.types.includes('text/plain')) { event.preventDefault(); setDropStatus(status) } }}
+                onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropStatus(null) }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  setDropStatus(null)
+                  const taskId = Number(event.dataTransfer.getData('text/plain'))
+                  if (columnTasks.some((task) => task.id === taskId) || !shownTasks.some((task) => task.id === taskId && task.assignee?.id === userId)) return
+                  void moveTask(taskId, status)
+                }}
+                className={cn('min-w-0 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-control)] p-3 transition-colors', dropStatus === status && 'ring-2 ring-[var(--wr-link)]')}
+              >
+                <h3 className="flex items-center justify-between px-1 py-2 text-sm font-semibold">{label}<span className="rounded-full bg-[var(--wr-panel)] px-2 py-0.5 text-xs tabular-nums">{columnTasks.length}</span></h3>
+                <ul className="mt-2 grid gap-2">
+                  {columnTasks.map((task) => (
+                    <li key={task.id} draggable={task.assignee?.id === userId && movingTaskId === null} onDragStart={(event) => { event.dataTransfer.setData('text/plain', String(task.id)); event.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => setDropStatus(null)} className="rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-3">
+                      <button type="button" onClick={() => onOpenTask(task.id)} className="block w-full break-words text-left text-sm font-semibold hover:text-[var(--wr-link)]">{task.title}</button>
+                      <p className="mt-2 truncate text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'} · {task.assignee?.name ?? 'Belum ditugaskan'}</p>
+                      {task.assignee?.id === userId && (
+                        <label className="mt-3 block text-xs text-[var(--wr-muted)]">
+                          Pindah status
+                          <select value={task.status} onChange={(event) => void moveTask(task.id, event.target.value as TaskStatus)} disabled={movingTaskId !== null} className="mt-1 block w-full rounded-lg border border-[var(--wr-line)] bg-[var(--wr-control)] px-2 py-1.5 text-xs disabled:opacity-60">
+                            {columns.map((column) => <option key={column.status} value={column.status}>{column.label}</option>)}
+                          </select>
+                        </label>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {!columnTasks.length && <p className="px-1 py-8 text-center text-xs text-[var(--wr-faint)]">Belum ada task</p>}
+              </section>
+            )
+          })}
+        </div>
       ) : (
         <TaskRows
           tasks={shownTasks}
