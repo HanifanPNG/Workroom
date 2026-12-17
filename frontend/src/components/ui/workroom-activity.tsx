@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { getWorkspaceActivities, type Workspace } from '@/api/client'
 import { clearActivityPages, readActivityPage, saveActivityPage, type ActivityPage } from './workroom-activity-cache'
 
@@ -84,7 +85,16 @@ export default function WorkroomActivity({ workspace, userId }: { workspace?: Wo
               <option value="task">Task</option>
             </select>
           </label>
-          <button type="button" onClick={refresh} disabled={!workspaceId || loading} className="text-xs font-semibold text-[var(--wr-link)] disabled:opacity-50">Muat ulang</button>
+          <button
+            type="button"
+            onClick={refresh}
+            disabled={!workspaceId || loading}
+            aria-label="Muat ulang aktivitas"
+            title="Muat ulang aktivitas"
+            className="grid size-9 place-items-center rounded-full bg-[var(--wr-control)] text-[var(--wr-link)] transition-colors hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-link)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <RefreshCw aria-hidden="true" size={16} strokeWidth={2} className={loading ? 'animate-spin motion-reduce:animate-none' : undefined} />
+          </button>
         </div>
       </div>
       {error && <p role="alert" className="mt-5 text-xs text-[var(--wr-error-text)]">{error}</p>}

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Check, LoaderCircle, Mail, RefreshCw, UsersRound } from 'lucide-react'
+import { Check, Ellipsis, LoaderCircle, Mail, RefreshCw, UsersRound } from 'lucide-react'
 import {
   getWorkspaceTeam,
   inviteWorkspaceMember,
@@ -176,6 +176,8 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
           </div>
         </div>
         {error && <p role="alert" className="mt-5 text-sm text-[var(--wr-error-text)]">{error}</p>}
+        {inviteError && <p role="alert" className="mt-4 text-xs text-[var(--wr-error-text)]">{inviteError}</p>}
+        {success && <p role="status" className="mt-4 flex items-center gap-1 text-xs text-[var(--wr-link)]"><Check aria-hidden="true" size={14} />{success}</p>}
         {!workspace ? (
           <p className="mt-6 text-sm text-[var(--wr-faint)]">Bergabung ke workspace untuk melihat timnya.</p>
         ) : loading && !team ? (
@@ -185,7 +187,7 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
         ) : team ? (
           <ul className="mt-6 divide-y divide-[var(--wr-line)]">
             {team.members.map((member) => (
-              <li key={member.id} className="flex items-center gap-3 py-3.5">
+              <li key={`${member.id}:${reload}`} className="relative flex items-center gap-3 py-3.5 focus-within:z-20">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-avatar)] text-xs font-bold text-[var(--wr-avatar-text)]">
                   {member.name.charAt(0).toUpperCase()}
                 </span>
@@ -193,14 +195,29 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
                   <span className="block truncate text-sm font-semibold">{member.name}</span>
                   <span className="block truncate text-xs text-[var(--wr-faint)]">{member.email}</span>
                 </span>
-                <span className="shrink-0 text-xs font-semibold capitalize text-[var(--wr-muted)]">
+                <span className="shrink-0 rounded-full bg-[var(--wr-control)] px-2.5 py-1 text-[11px] font-semibold text-[var(--wr-muted)]">
                   {member.role === 'owner' ? 'Owner' : 'Member'}
                 </span>
                 {workspace.role === 'owner' && member.role !== 'owner' && (
-                  <span className="flex gap-3">
-                    <button type="button" disabled={busyMember !== null} onClick={() => transferOwnership(member.id, member.name)} className="text-xs font-semibold text-[var(--wr-link)] disabled:opacity-50">Jadikan owner</button>
-                    <button type="button" disabled={busyMember !== null} onClick={() => manageMember(member.id, false)} className="text-xs font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Hapus</button>
-                  </span>
+                  <details
+                    name="team-member-actions"
+                    className="relative shrink-0"
+                    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.currentTarget.open = false
+                        event.currentTarget.querySelector('summary')?.focus()
+                      }
+                    }}
+                  >
+                    <summary aria-label={`Aksi untuk ${member.name}`} title={`Aksi untuk ${member.name}`} className="grid size-9 cursor-pointer list-none place-items-center rounded-full text-[var(--wr-muted)] transition-colors hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-link)] [&::-webkit-details-marker]:hidden">
+                      <Ellipsis aria-hidden="true" size={19} strokeWidth={2} />
+                    </summary>
+                    <div className="absolute right-0 top-full z-30 mt-1 w-44 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-1.5 shadow-lg">
+                      <button type="button" disabled={busyMember !== null} onClick={() => transferOwnership(member.id, member.name)} className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[var(--wr-text)] hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] disabled:opacity-50">Jadikan owner</button>
+                      <button type="button" disabled={busyMember !== null} onClick={() => manageMember(member.id, false)} className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[var(--wr-error-text)] hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] disabled:opacity-50">Hapus anggota</button>
+                    </div>
+                  </details>
                 )}
               </li>
             ))}
@@ -220,12 +237,12 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
             <div>
               <h2 className="text-base font-semibold">Undang anggota</h2>
               <p className="mt-1 text-xs leading-5 text-[var(--wr-faint)]">
-                 Undang melalui email. Penerima dapat mendaftar terlebih dahulu, lalu menerima undangan di Notifikasi.
+                Undang melalui email. Penerima dapat mendaftar terlebih dahulu, lalu menerima undangan di Notifikasi.
               </p>
             </div>
           </div>
-           {seatsFull && <p role="status" className="mt-4 text-xs text-[var(--wr-muted)]">Batas anggota dan undangan aktif paket {workspace.plan.toUpperCase()} tercapai.</p>}
-           <form onSubmit={sendInvite} className="mt-5 flex flex-wrap gap-2">
+          {seatsFull && <p role="status" className="mt-4 text-xs text-[var(--wr-muted)]">Batas anggota dan undangan aktif paket {workspace.plan.toUpperCase()} tercapai.</p>}
+          <form onSubmit={sendInvite} className="mt-5 flex flex-wrap gap-2">
             <label htmlFor="team-invite-email" className="sr-only">Email anggota</label>
             <input
               id="team-invite-email"
@@ -237,24 +254,39 @@ export default function WorkroomTeam({ user, workspace, workspaces, teamCache, o
               autoComplete="email"
               className="h-10 min-w-0 flex-1 basis-52 rounded-full border border-[var(--wr-line)] bg-[var(--wr-control)] px-4 text-sm text-[var(--wr-text)] placeholder:text-[var(--wr-faint)]"
             />
-             <button type="submit" disabled={sending || seatsFull} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
+            <button type="submit" disabled={sending || seatsFull} className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--wr-text)] px-5 text-xs font-semibold text-[var(--wr-pill-text)] disabled:opacity-60">
               <Mail aria-hidden="true" size={16} /> {sending ? 'Mengirim…' : 'Kirim undangan'}
             </button>
           </form>
-          {inviteError && <p role="alert" className="mt-3 text-xs text-[var(--wr-error-text)]">{inviteError}</p>}
-          {success && <p role="status" className="mt-3 flex items-center gap-1 text-xs text-[var(--wr-link)]"><Check aria-hidden="true" size={14} />{success}</p>}
           {team && team.invitations.length > 0 && (
             <div className="mt-6 border-t border-[var(--wr-line)] pt-5">
               <h3 className="text-sm font-semibold">Menunggu persetujuan</h3>
               <ul className="mt-3 grid gap-2">
                 {team.invitations.map((invitation) => (
-                  <li key={invitation.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--wr-control)] px-4 py-3 text-xs">
-                    <span className="break-all font-semibold">{invitation.email}</span>
-                     <span className="text-[var(--wr-faint)]">Berlaku sampai {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(invitation.expires_at))}</span>
-                     <span className="flex gap-3">
-                       <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'resend')} className="font-semibold text-[var(--wr-link)] disabled:opacity-50">Kirim ulang</button>
-                       <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'cancel')} className="font-semibold text-[var(--wr-error-text)] disabled:opacity-50">Batalkan</button>
-                     </span>
+                  <li key={`${invitation.id}:${reload}`} className="relative flex items-center justify-between gap-3 rounded-xl bg-[var(--wr-control)] px-4 py-3 text-xs focus-within:z-20">
+                    <span className="min-w-0 flex-1">
+                      <span className="block break-all font-semibold">{invitation.email}</span>
+                      <span className="mt-1 block text-[var(--wr-faint)]">Berlaku sampai {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(invitation.expires_at))}</span>
+                    </span>
+                    <details
+                      name="team-invitation-actions"
+                      className="relative shrink-0"
+                      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.currentTarget.open = false
+                          event.currentTarget.querySelector('summary')?.focus()
+                        }
+                      }}
+                    >
+                      <summary aria-label={`Aksi undangan ${invitation.email}`} title={`Aksi undangan ${invitation.email}`} className="grid size-9 cursor-pointer list-none place-items-center rounded-full text-[var(--wr-muted)] transition-colors hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-link)] [&::-webkit-details-marker]:hidden">
+                        <Ellipsis aria-hidden="true" size={19} strokeWidth={2} />
+                      </summary>
+                      <div className="absolute right-0 top-full z-30 mt-1 w-40 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-1.5 shadow-lg">
+                        <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'resend')} className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[var(--wr-text)] hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] disabled:opacity-50">Kirim ulang</button>
+                        <button type="button" disabled={busyInvitation !== null} onClick={() => manageInvitation(invitation.id, 'cancel')} className="w-full rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-[var(--wr-error-text)] hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] disabled:opacity-50">Batalkan</button>
+                      </div>
+                    </details>
                   </li>
                 ))}
               </ul>
