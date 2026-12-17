@@ -1,20 +1,29 @@
 import { useEffect, useState } from 'react'
 import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { getCommentNotifications, markCommentNotificationRead, type CommentNotification } from '@/api/client'
+import {
+  clearCommentNotificationPages,
+  markCachedCommentNotificationRead,
+  readCommentNotificationPage,
+  saveCommentNotificationPage,
+} from './workroom-comment-notification-cache'
 
-export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCountChange }: {
+export default function WorkroomCommentNotifications({ userId, onOpenTask, onUnreadCountChange }: {
+  userId: number
   onOpenTask: (workspaceId: number, taskId: number) => void
   onUnreadCountChange: (count: number) => void
 }) {
-  const [notifications, setNotifications] = useState<CommentNotification[]>([])
-  const [page, setPage] = useState(0)
-  const [lastPage, setLastPage] = useState(1)
-  const [loading, setLoading] = useState(true)
+  const [initialPage] = useState(() => readCommentNotificationPage(userId, 1))
+  const [notifications, setNotifications] = useState<CommentNotification[]>(initialPage?.data ?? [])
+  const [page, setPage] = useState(initialPage ? 1 : 0)
+  const [lastPage, setLastPage] = useState(initialPage?.last_page ?? 1)
+  const [loading, setLoading] = useState(!initialPage)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
   const [openingId, setOpeningId] = useState<number | null>(null)
 
   useEffect(() => {
+    if (reload === 0 && readCommentNotificationPage(userId, 1)) return
     let active = true
     getCommentNotifications()
       .then((response) => {
@@ -22,6 +31,7 @@ export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCount
         setNotifications(response.data)
         setPage(1)
         setLastPage(response.last_page)
+        saveCommentNotificationPage(userId, 1, response)
         onUnreadCountChange(response.unread_count)
         setError('')
       })
@@ -30,21 +40,23 @@ export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCount
       })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [reload, onUnreadCountChange])
+  }, [reload, onUnreadCountChange, userId])
 
   const loadMore = async () => {
     if (loading || page >= lastPage) return
     setLoading(true)
     setError('')
+    const cached = readCommentNotificationPage(userId, page + 1)
     try {
-      const response = await getCommentNotifications(page + 1)
+      const response = cached ?? await getCommentNotifications(page + 1)
+      if (!cached) saveCommentNotificationPage(userId, page + 1, response)
       setNotifications((current) => {
         const seen = new Set(current.map((notification) => notification.id))
         return [...current, ...response.data.filter((notification) => !seen.has(notification.id))]
       })
       setPage(page + 1)
       setLastPage(response.last_page)
-      onUnreadCountChange(response.unread_count)
+      if (!cached) onUnreadCountChange(response.unread_count)
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Notifikasi komentar belum dapat dimuat.')
     } finally {
@@ -59,6 +71,7 @@ export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCount
       try {
         const response = await markCommentNotificationRead(notification.id)
         setNotifications((current) => current.map((item) => item.id === notification.id ? { ...item, read_at: response.read_at } : item))
+        markCachedCommentNotificationRead(userId, notification.id, response.read_at, response.unread_count)
         onUnreadCountChange(response.unread_count)
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : 'Notifikasi belum dapat ditandai dibaca.')
@@ -76,7 +89,7 @@ export default function WorkroomCommentNotifications({ onOpenTask, onUnreadCount
           <h2 className="text-base font-semibold">Komentar task</h2>
           <p className="mt-1 text-xs text-[var(--wr-faint)]">Komentar baru pada task yang kamu buat atau tangani.</p>
         </div>
-        <button type="button" aria-label="Muat ulang notifikasi komentar" title="Muat ulang notifikasi komentar" disabled={loading} onClick={() => { setLoading(true); setReload((current) => current + 1) }} className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)] disabled:opacity-50">
+        <button type="button" aria-label="Muat ulang notifikasi komentar" title="Muat ulang notifikasi komentar" disabled={loading} onClick={() => { clearCommentNotificationPages(userId); setLoading(true); setReload((current) => current + 1) }} className="grid size-9 shrink-0 place-items-center rounded-full bg-[var(--wr-control)] hover:bg-[var(--wr-hover)] disabled:opacity-50">
           <RefreshCw aria-hidden="true" size={16} />
         </button>
       </div>

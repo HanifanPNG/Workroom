@@ -9,6 +9,7 @@ import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister 
 import type { User } from '../api/client'
 import { AuthContext } from './auth-context'
 import { clearActivityPages } from '@/components/ui/workroom-activity-cache'
+import { clearCommentNotificationPages } from '@/components/ui/workroom-comment-notification-cache'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
@@ -47,11 +48,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     await apiLogout()
     clearActivityPages()
+    clearCommentNotificationPages()
     setUser(null)
   }, [])
 
   const refreshUser = useCallback(async () => {
     const response = await getMe()
+    clearCommentNotificationPages()
     setUser(response.data)
     return response.data
   }, [])

@@ -377,6 +377,7 @@ export default function WorkroomDashboard({
 
               {view === 'notifications' && (
                 <WorkroomNotifications
+                  userId={user.id}
                   invitations={invitations}
                   invitationsLoading={invitationsLoading}
                   invitationError={invitationError}

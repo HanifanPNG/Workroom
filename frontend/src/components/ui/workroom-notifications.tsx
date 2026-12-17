@@ -5,6 +5,7 @@ import { formatTaskDate } from './workroom-task-utils'
 import WorkroomCommentNotifications from './workroom-comment-notifications'
 
 interface WorkroomNotificationsProps {
+  userId: number
   invitations: IncomingInvitation[]
   invitationsLoading: boolean
   invitationError: string
@@ -23,13 +24,13 @@ interface WorkroomNotificationsProps {
 }
 
 export default function WorkroomNotifications({
-  invitations, invitationsLoading, invitationError, invitationMessage, acceptingId,
+  userId, invitations, invitationsLoading, invitationError, invitationMessage, acceptingId,
   emailVerified, reminders, now, isLoading, hasData, onReloadInvitations,
   onAcceptInvitation, onOpenTask, onOpenCommentTask, onUnreadCommentCountChange,
 }: WorkroomNotificationsProps) {
   return (
     <div className="grid gap-4">
-      <WorkroomCommentNotifications onOpenTask={onOpenCommentTask} onUnreadCountChange={onUnreadCommentCountChange} />
+      <WorkroomCommentNotifications userId={userId} onOpenTask={onOpenCommentTask} onUnreadCountChange={onUnreadCommentCountChange} />
       <section className="wr-panel p-5 sm:p-6" aria-label="Undangan workspace">
         <div className="flex items-start justify-between gap-3">
           <div>
