@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { LayoutList, LoaderCircle, Plus, Search, Columns3 } from 'lucide-react'
+import { useRef, useState } from 'react'
+import { AnimatePresence, LayoutGroup, motion, useDragControls, useReducedMotion } from 'motion/react'
+import { Columns3, GripVertical, LayoutList, LoaderCircle, Plus, Search } from 'lucide-react'
 import type { NewTask, Project, Task, TaskStatus, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
 import WorkroomTaskForm from './workroom-task-form'
@@ -13,6 +14,70 @@ const columns: { status: TaskStatus; label: string }[] = [
   { status: 'in_progress', label: 'Dalam proses' },
   { status: 'done', label: 'Selesai' },
 ]
+
+function KanbanCard({
+  task, canMove, isBusy, isDragging, reduceMotion, onOpen, onMove, onDragStart, onDragAt, onDragEnd,
+}: {
+  task: Task
+  canMove: boolean
+  isBusy: boolean
+  isDragging: boolean
+  reduceMotion: boolean
+  onOpen: () => void
+  onMove: (status: TaskStatus) => void
+  onDragStart: () => void
+  onDragAt: (x: number, y: number) => void
+  onDragEnd: (x: number, y: number) => void
+}) {
+  const controls = useDragControls()
+
+  return (
+    <motion.li
+      layout={!reduceMotion}
+      layoutId={reduceMotion ? undefined : `kanban-${task.id}`}
+      drag={canMove && !isBusy}
+      dragControls={controls}
+      dragListener={false}
+      dragMomentum={false}
+      dragSnapToOrigin
+      onDragStart={onDragStart}
+      onDrag={(_event, info) => onDragAt(info.point.x, info.point.y)}
+      onDragEnd={(_event, info) => onDragEnd(info.point.x, info.point.y)}
+      initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.97 }}
+      animate={{ opacity: isBusy ? 0.65 : 1, y: 0, scale: 1 }}
+      exit={reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
+      transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
+      whileDrag={reduceMotion ? undefined : { scale: 1.04, boxShadow: '0 16px 32px rgb(0 0 0 / 0.18)' }}
+      className="relative z-0 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-3 shadow-sm"
+      style={{ zIndex: isDragging ? 10 : undefined }}
+    >
+      <div className="flex items-start gap-2">
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 break-words text-left text-sm font-semibold hover:text-[var(--wr-link)] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-[var(--wr-link)]">{task.title}</button>
+        {canMove && (
+          <button
+            type="button"
+            aria-label={`Seret ${task.title} ke kolom lain`}
+            title="Seret untuk pindah kolom"
+            disabled={isBusy}
+            onPointerDown={(event) => { if (!isBusy) controls.start(event) }}
+            className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-[var(--wr-faint)] hover:bg-[var(--wr-hover)] hover:text-[var(--wr-text)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] active:cursor-grabbing disabled:opacity-50"
+          >
+            <GripVertical aria-hidden="true" size={17} />
+          </button>
+        )}
+      </div>
+      <p className="mt-2 truncate text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'} · {task.assignee?.name ?? 'Belum ditugaskan'}</p>
+      {canMove && (
+        <label className="mt-3 block text-xs text-[var(--wr-muted)]">
+          Pindah status
+          <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)} disabled={isBusy} className="mt-1 block w-full rounded-lg border border-[var(--wr-line)] bg-[var(--wr-control)] px-2 py-1.5 text-xs disabled:opacity-60">
+            {columns.map((column) => <option key={column.status} value={column.status}>{column.label}</option>)}
+          </select>
+        </label>
+      )}
+    </motion.li>
+  )
+}
 
 interface WorkroomTasksProps {
   workspace?: Workspace
@@ -78,17 +143,33 @@ export default function WorkroomTasks({
   const [movingTaskId, setMovingTaskId] = useState<number | null>(null)
   const [moveError, setMoveError] = useState('')
   const [dropStatus, setDropStatus] = useState<TaskStatus | null>(null)
+  const [draggedTaskId, setDraggedTaskId] = useState<number | null>(null)
+  const [previewMove, setPreviewMove] = useState<{ taskId: number; status: TaskStatus } | null>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const reduceMotion = Boolean(useReducedMotion())
+
+  const statusAt = (x: number, y: number): TaskStatus | null => {
+    for (const section of boardRef.current?.querySelectorAll<HTMLElement>('[data-kanban-status]') ?? []) {
+      const bounds = section.getBoundingClientRect()
+      if (x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom) {
+        return section.dataset.kanbanStatus as TaskStatus
+      }
+    }
+    return null
+  }
 
   const moveTask = async (taskId: number, status: TaskStatus) => {
     const task = tasks.find((item) => item.id === taskId)
     if (!task || task.assignee?.id !== userId || task.status === status || movingTaskId !== null) return
     setMovingTaskId(taskId)
     setMoveError('')
+    setPreviewMove({ taskId, status })
     try {
       await onUpdateStatus(taskId, status)
     } catch (reason) {
       setMoveError(reason instanceof Error ? reason.message : 'Status task belum dapat diubah.')
     } finally {
+      setPreviewMove(null)
       setMovingTaskId(null)
       setDropStatus(null)
     }
@@ -187,46 +268,51 @@ export default function WorkroomTasks({
           {workspaces.length ? 'Task belum dapat ditampilkan.' : 'Belum ada workspace untuk menampilkan task.'}
         </p>
       ) : taskView === 'board' ? (
-        <div className="grid gap-4 p-4 md:grid-cols-3 sm:p-6" aria-label="Papan Kanban">
+        <LayoutGroup id={`kanban-${workspace?.id ?? 'none'}`}>
+        <div ref={boardRef} className="grid gap-4 p-4 md:grid-cols-3 sm:p-6" aria-label="Papan Kanban">
           {columns.map(({ status, label }) => {
-            const columnTasks = shownTasks.filter((task) => task.status === status)
+            const columnTasks = shownTasks.filter((task) => (previewMove?.taskId === task.id ? previewMove.status : task.status) === status)
             return (
               <section
                 key={status}
+                data-kanban-status={status}
                 aria-label={`${label}, ${columnTasks.length} task`}
-                onDragOver={(event) => { if (event.dataTransfer.types.includes('text/plain')) { event.preventDefault(); setDropStatus(status) } }}
-                onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropStatus(null) }}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  setDropStatus(null)
-                  const taskId = Number(event.dataTransfer.getData('text/plain'))
-                  if (columnTasks.some((task) => task.id === taskId) || !shownTasks.some((task) => task.id === taskId && task.assignee?.id === userId)) return
-                  void moveTask(taskId, status)
-                }}
-                className={cn('min-w-0 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-control)] p-3 transition-colors', dropStatus === status && 'ring-2 ring-[var(--wr-link)]')}
+                className={cn('min-w-0 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-control)] p-3 transition-[box-shadow,background-color] duration-200 motion-reduce:transition-none', dropStatus === status && 'bg-[var(--wr-hover)] ring-2 ring-[var(--wr-link)]')}
               >
                 <h3 className="flex items-center justify-between px-1 py-2 text-sm font-semibold">{label}<span className="rounded-full bg-[var(--wr-panel)] px-2 py-0.5 text-xs tabular-nums">{columnTasks.length}</span></h3>
                 <ul className="mt-2 grid gap-2">
+                  <AnimatePresence initial={false}>
                   {columnTasks.map((task) => (
-                    <li key={task.id} draggable={task.assignee?.id === userId && movingTaskId === null} onDragStart={(event) => { event.dataTransfer.setData('text/plain', String(task.id)); event.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => setDropStatus(null)} className="rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-3">
-                      <button type="button" onClick={() => onOpenTask(task.id)} className="block w-full break-words text-left text-sm font-semibold hover:text-[var(--wr-link)]">{task.title}</button>
-                      <p className="mt-2 truncate text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'} · {task.assignee?.name ?? 'Belum ditugaskan'}</p>
-                      {task.assignee?.id === userId && (
-                        <label className="mt-3 block text-xs text-[var(--wr-muted)]">
-                          Pindah status
-                          <select value={task.status} onChange={(event) => void moveTask(task.id, event.target.value as TaskStatus)} disabled={movingTaskId !== null} className="mt-1 block w-full rounded-lg border border-[var(--wr-line)] bg-[var(--wr-control)] px-2 py-1.5 text-xs disabled:opacity-60">
-                            {columns.map((column) => <option key={column.status} value={column.status}>{column.label}</option>)}
-                          </select>
-                        </label>
-                      )}
-                    </li>
+                    <KanbanCard
+                      key={task.id}
+                      task={{ ...task, status: previewMove?.taskId === task.id ? previewMove.status : task.status }}
+                      canMove={task.assignee?.id === userId}
+                      isBusy={movingTaskId !== null || (draggedTaskId !== null && draggedTaskId !== task.id)}
+                      isDragging={draggedTaskId === task.id}
+                      reduceMotion={reduceMotion}
+                      onOpen={() => onOpenTask(task.id)}
+                      onMove={(nextStatus) => void moveTask(task.id, nextStatus)}
+                      onDragStart={() => setDraggedTaskId(task.id)}
+                      onDragAt={(x, y) => {
+                        const target = statusAt(x, y)
+                        setDropStatus(target === task.status ? null : target)
+                      }}
+                      onDragEnd={(x, y) => {
+                        const target = statusAt(x, y)
+                        setDraggedTaskId(null)
+                        setDropStatus(null)
+                        if (target && target !== task.status) void moveTask(task.id, target)
+                      }}
+                    />
                   ))}
+                  </AnimatePresence>
                 </ul>
-                {!columnTasks.length && <p className="px-1 py-8 text-center text-xs text-[var(--wr-faint)]">Belum ada task</p>}
+                {!columnTasks.length && <p className="px-1 py-8 text-center text-xs text-[var(--wr-faint)]">{dropStatus === status ? 'Lepaskan di sini' : 'Belum ada task'}</p>}
               </section>
             )
           })}
         </div>
+        </LayoutGroup>
       ) : (
         <TaskRows
           tasks={shownTasks}
