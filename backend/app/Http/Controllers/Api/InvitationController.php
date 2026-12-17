@@ -14,6 +14,7 @@ use App\Support\WorkspaceLimits;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Str;
 
 class InvitationController extends Controller
@@ -61,11 +62,7 @@ class InvitationController extends Controller
             $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
             $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
 
-            if ($invitee === null) {
-                return response()->json(['message' => 'Akun Workroom dengan email ini belum terdaftar.'], 422);
-            }
-
-            if ($workspace->hasMember($invitee)) {
+            if ($invitee !== null && $workspace->hasMember($invitee)) {
                 return response()->json(['message' => 'Pengguna ini sudah menjadi anggota workspace.'], 409);
             }
 
@@ -102,13 +99,23 @@ class InvitationController extends Controller
 
         $emailSent = true;
         try {
-            $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->firstOrFail();
-            $invitee->notify(new WorkspaceInvitationNotification(
+            $invitee = User::query()->whereRaw('LOWER(email) = ?', [$email])->first();
+            $url = rtrim((string) config('cors.allowed_origins.0'), '/').'/?'.http_build_query([
+                'invitation' => $result->id,
+                'email' => $email,
+                'register' => $invitee === null ? '1' : null,
+            ]);
+            $notification = new WorkspaceInvitationNotification(
                 $result->workspace->name,
                 $request->user()->name,
-                rtrim((string) config('cors.allowed_origins.0'), '/').'/?invitation='.$result->id,
+                $url,
                 $result->expires_at->format('d M Y H:i'),
-            ));
+            );
+            if ($invitee !== null) {
+                $invitee->notify($notification);
+            } else {
+                Notification::route('mail', $email)->notify($notification);
+            }
         } catch (\Throwable $exception) {
             report($exception);
             $emailSent = false;

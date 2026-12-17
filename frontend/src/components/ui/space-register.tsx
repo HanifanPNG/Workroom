@@ -6,13 +6,14 @@ import workroomLogo from '@/assets/logo.png'
 import { CosmicStarfield, Glass, GlassInput } from './space-login'
 
 interface SpaceRegisterProps {
+  defaultEmail?: string
   onSubmit: (name: string, email: string, password: string, confirmation: string) => Promise<unknown>
   onLogin: () => void
 }
 
-export function SpaceRegister({ onSubmit, onLogin }: SpaceRegisterProps) {
+export function SpaceRegister({ defaultEmail = '', onSubmit, onLogin }: SpaceRegisterProps) {
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(defaultEmail)
   const [password, setPassword] = useState('')
   const [confirmation, setConfirmation] = useState('')
   const [isLoading, setIsLoading] = useState(false)

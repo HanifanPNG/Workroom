@@ -47,4 +47,26 @@ class WorkspaceActivityTest extends TestCase
             'action' => 'invitation.created',
         ]);
     }
+
+    public function test_invitation_can_be_sent_before_account_registration_and_accepted_after_verification(): void
+    {
+        Notification::fake();
+        $workspace = Workspace::factory()->create();
+        $email = 'new.member@example.test';
+
+        $this->actingAs($workspace->owner)
+            ->postJson("/api/workspaces/{$workspace->id}/invitations", ['email' => $email])
+            ->assertCreated()->assertJsonPath('data.email_sent', true);
+
+        Notification::assertSentOnDemand(WorkspaceInvitationNotification::class, function ($notification, $channels, $notifiable) use ($email): bool {
+            return $notifiable->routes['mail'] === $email
+                && str_contains($notification->invitationUrl, 'register=1');
+        });
+
+        $invitee = User::factory()->create(['email' => $email]);
+        $this->actingAs($invitee)->getJson('/api/invitations')->assertJsonCount(1, 'data');
+        $invitation = $workspace->invitations()->firstOrFail();
+        $this->postJson("/api/invitations/{$invitation->id}/accept")->assertOk();
+        $this->assertTrue($workspace->hasMember($invitee));
+    }
 }

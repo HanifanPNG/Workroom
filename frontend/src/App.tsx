@@ -7,7 +7,8 @@ const Dashboard = lazy(() => import('@/features/dashboard/Dashboard'))
 
 function App() {
   const { user, loading, login, register, logout, refreshUser } = useAuth()
-  const [authPage, setAuthPage] = useState<'login' | 'register'>('login')
+  const [authPage, setAuthPage] = useState<'login' | 'register'>(() => new URLSearchParams(window.location.search).get('register') === '1' ? 'register' : 'login')
+  const invitationEmail = new URLSearchParams(window.location.search).get('email') ?? ''
   const [verificationNotice] = useState(() => new URLSearchParams(window.location.search).get('email_verified') === '1')
 
   const handleLogin = async ({ email, password }: LoginData) => {
@@ -30,10 +31,11 @@ function App() {
 
   if (!user) {
     return authPage === 'register'
-      ? <SpaceRegister onSubmit={register} onLogin={() => setAuthPage('login')} />
+      ? <SpaceRegister defaultEmail={invitationEmail} onSubmit={register} onLogin={() => setAuthPage('login')} />
       : <SpaceLogin
           onSubmit={handleLogin}
-          onGoogleLogin={handleGoogleLogin}
+           onGoogleLogin={handleGoogleLogin}
+           defaultEmail={invitationEmail}
           onRegister={() => setAuthPage('register')}
           notice={verificationNotice ? 'Email berhasil diverifikasi. Silakan masuk.' : undefined}
         />
