@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreTaskCommentRequest;
 use App\Models\Task;
 use App\Models\TaskComment;
+use App\Models\TaskCommentNotification;
 use App\Models\Workspace;
 use App\Support\WorkspaceActivityRecorder;
 use Illuminate\Http\JsonResponse;
@@ -34,6 +35,19 @@ class TaskCommentController extends Controller
                 'body' => trim($request->validated('body')),
             ]);
             WorkspaceActivityRecorder::record($workspace, $request->user(), 'task.commented', 'task', $task->id, ['title' => $task->title]);
+            $recipientIds = array_unique(array_filter(
+                [$task->creator_id, $task->assignee_id],
+                fn (?int $id): bool => $id !== null && $id !== $request->user()->id
+            ));
+            $members = $workspace->members()->whereIn('users.id', $recipientIds)->pluck('users.id');
+            foreach ($members as $recipientId) {
+                TaskCommentNotification::query()->create([
+                    'workspace_id' => $workspace->id,
+                    'task_id' => $task->id,
+                    'comment_id' => $comment->id,
+                    'recipient_id' => $recipientId,
+                ]);
+            }
 
             return $comment;
         });

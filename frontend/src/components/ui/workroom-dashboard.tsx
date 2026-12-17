@@ -283,8 +283,8 @@ export default function WorkroomDashboard({
                   isLoading={isLoading}
                   onOpenWorkspaces={() => navigate('workspaces')}
                   onOpenTasks={() => navigate('tasks')}
-                  onOpenTask={setSelectedTaskId}
-                />
+                   onOpenTask={setSelectedTaskId}
+                 />
               )}
 
               {view === 'projects' && (
@@ -381,6 +381,11 @@ export default function WorkroomDashboard({
                   onReloadInvitations={() => { setInvitationsLoading(true); setInvitationReload((value) => value + 1) }}
                   onAcceptInvitation={acceptInvitation}
                   onOpenTask={setSelectedTaskId}
+                  onOpenCommentTask={(workspaceId, taskId) => {
+                    if (!workspaces.some((item) => item.id === workspaceId)) return
+                    if (workspace?.id !== workspaceId) selectWorkspace(workspaceId)
+                    setSelectedTaskId(taskId)
+                  }}
                 />
               )}
             </motion.div>

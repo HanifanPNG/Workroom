@@ -56,6 +56,18 @@ export interface IncomingInvitation {
   expires_at: string
 }
 
+export interface CommentNotification {
+  id: number
+  workspace: { id: number; name: string }
+  task: { id: number; title: string }
+  actor: string
+  created_at: string
+}
+
+export function getCommentNotifications(page = 1) {
+  return request<{ data: CommentNotification[]; last_page: number }>('/api/task-comment-notifications', { params: { page } })
+}
+
 export interface WorkspaceActivity {
   id: number
   actor: string

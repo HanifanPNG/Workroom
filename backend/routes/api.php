@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\InvitationController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\TaskCommentController;
+use App\Http\Controllers\Api\TaskCommentNotificationController;
 use App\Http\Controllers\Api\TaskController;
 use App\Http\Controllers\Api\WorkspaceActivityController;
 use App\Http\Controllers\Api\WorkspaceController;
@@ -25,6 +26,7 @@ Route::middleware('auth:sanctum')->group(function (): void {
         ->middleware('throttle:6,1');
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/invitations', [InvitationController::class, 'pending']);
+    Route::get('/task-comment-notifications', [TaskCommentNotificationController::class, 'index']);
     Route::post('/invitations/{invitation}/accept', [InvitationController::class, 'accept']);
 
     // Workspace belum ada saat dibuat, jadi belum mungkin memeriksa membership.
