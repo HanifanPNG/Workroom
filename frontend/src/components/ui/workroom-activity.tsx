@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { getWorkspaceActivities, type Workspace } from '@/api/client'
+import { getWorkspaceActivities, type Workspace, type WorkspaceActivity } from '@/api/client'
 import { clearActivityPages, readActivityPage, saveActivityPage, type ActivityPage } from './workroom-activity-cache'
 
 const labels: Record<string, string> = {
@@ -9,14 +9,27 @@ const labels: Record<string, string> = {
   'invitation.created': 'mengundang',
   'invitation.resent': 'mengirim ulang undangan ke',
   'invitation.cancelled': 'membatalkan undangan untuk',
-  'member.joined': 'bergabung dengan workspace',
-  'member.left': 'keluar dari workspace',
   'member.removed': 'menghapus anggota',
   'project.created': 'membuat project',
   'task.created': 'membuat task',
   'task.updated': 'memperbarui task',
   'task.status_changed': 'mengubah status task',
   'task.assignee_changed': 'mengubah penanggung jawab task',
+}
+
+function activityDescription(activity: WorkspaceActivity, workspaceName?: string): string {
+  if (activity.action === 'member.joined') {
+    return `bergabung dengan workspace ${workspaceName ?? 'ini'}`
+  }
+  if (activity.action === 'member.left') {
+    return `keluar dari workspace ${workspaceName ?? 'ini'}`
+  }
+
+  const detail = activity.action.startsWith('task.')
+    ? activity.metadata.title
+    : activity.metadata.name ?? activity.metadata.email
+
+  return [labels[activity.action] ?? 'melakukan perubahan', detail].filter(Boolean).join(' ')
 }
 
 export default function WorkroomActivity({ workspace, userId }: { workspace?: Workspace; userId: number }) {
@@ -104,7 +117,7 @@ export default function WorkroomActivity({ workspace, userId }: { workspace?: Wo
         <ul className="mt-4 divide-y divide-[var(--wr-line)]">
           {activities.map((activity) => (
             <li key={activity.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3 text-sm">
-              <span><strong>{activity.actor}</strong> {labels[activity.action] ?? 'melakukan perubahan'} {activity.metadata.name ?? activity.metadata.email ?? ''}</span>
+              <span><strong>{activity.actor}</strong> {activityDescription(activity, workspace?.name)}</span>
               <time dateTime={activity.created_at} className="text-xs text-[var(--wr-faint)]">{new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(activity.created_at))}</time>
             </li>
           ))}
