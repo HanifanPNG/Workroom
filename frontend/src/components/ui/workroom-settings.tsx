@@ -2,10 +2,11 @@ import { LogOut } from 'lucide-react'
 import type { User, Workspace, WorkspaceTeam } from '@/api/client'
 import { cn } from '@/lib/utils'
 import WorkroomTeam from './workroom-team'
+import WorkroomActivity from './workroom-activity'
 
 interface WorkroomSettingsProps {
-  tab: 'profile' | 'team'
-  onSelectTab: (tab: 'profile' | 'team') => void
+  tab: 'profile' | 'team' | 'activity'
+  onSelectTab: (tab: 'profile' | 'team' | 'activity') => void
   user: User
   workspace?: Workspace
   workspaces: Workspace[]
@@ -33,6 +34,7 @@ export default function WorkroomSettings({
           {([
             { id: 'profile', label: 'Profile' },
             { id: 'team', label: 'Team' },
+            { id: 'activity', label: 'Aktivitas' },
           ] as const).map((item) => (
             <button
               key={item.id}
@@ -69,8 +71,10 @@ export default function WorkroomSettings({
             <LogOut aria-hidden="true" size={16} /> Keluar
           </button>
         </section>
-      ) : (
+      ) : tab === 'team' ? (
         <WorkroomTeam key={workspace?.id ?? 'none'} user={user} workspace={workspace} workspaces={workspaces} teamCache={teamCache} onSelectWorkspace={onSelectWorkspace} onRefreshUser={onRefreshUser} />
+      ) : (
+        <WorkroomActivity key={workspace?.id ?? 'none'} workspace={workspace} />
       )}
     </div>
   )

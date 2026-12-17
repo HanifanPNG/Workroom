@@ -131,4 +131,21 @@ class WorkspaceActivityTest extends TestCase
         $this->assertSame(WorkspacePlan::Free, $workspace->fresh()->plan);
         $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'workspace.owner_transferred']);
     }
+
+    public function test_activity_feed_is_workspace_scoped_and_hides_invitation_details_from_members(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $other = Workspace::factory()->create();
+        $member = User::factory()->create();
+        $workspace->members()->attach($member->id, ['role' => 'member', 'joined_at' => now()]);
+        $workspace->activities()->create(['actor_id' => $workspace->owner_id, 'action' => 'invitation.created', 'metadata' => ['email' => 'private@example.test']]);
+        $workspace->activities()->create(['actor_id' => $workspace->owner_id, 'action' => 'project.created', 'metadata' => ['name' => 'Roadmap']]);
+        $other->activities()->create(['action' => 'project.created', 'metadata' => ['name' => 'Other']]);
+
+        $this->actingAs($member)->getJson("/api/workspaces/{$workspace->id}/activities")
+            ->assertOk()->assertJsonCount(1, 'data')->assertJsonMissing(['email' => 'private@example.test']);
+        $this->actingAs($workspace->owner)->getJson("/api/workspaces/{$workspace->id}/activities?category=invitation")
+            ->assertOk()->assertJsonCount(1, 'data');
+        $this->actingAs($member)->getJson("/api/workspaces/{$other->id}/activities")->assertForbidden();
+    }
 }

@@ -56,6 +56,20 @@ export interface IncomingInvitation {
   expires_at: string
 }
 
+export interface WorkspaceActivity {
+  id: number
+  actor: string
+  action: string
+  metadata: Record<string, string>
+  created_at: string
+}
+
+export function getWorkspaceActivities(workspaceId: number, page: number, category: string) {
+  const params = new URLSearchParams({ page: String(page) })
+  if (category) params.set('category', category)
+  return request<{ data: WorkspaceActivity[]; current_page: number; last_page: number }>(`/api/workspaces/${workspaceId}/activities?${params}`)
+}
+
 export interface ApiEnvelope<T> {
   data: T
   message?: string
