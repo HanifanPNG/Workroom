@@ -18,6 +18,21 @@ use Illuminate\Support\Str;
 
 class WorkspaceController extends Controller
 {
+    public function destroy(Request $request, Workspace $workspace): JsonResponse
+    {
+        abort_unless($workspace->owner_id === $request->user()->id, 403);
+        $validated = $request->validate(['name' => ['required', 'string']]);
+
+        DB::transaction(function () use ($workspace, $request, $validated): void {
+            $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
+            abort_unless($workspace->owner_id === $request->user()->id, 403);
+            abort_unless($validated['name'] === $workspace->name, 422, 'Nama workspace tidak cocok.');
+            $workspace->delete();
+        });
+
+        return response()->json(['message' => 'Workspace dihapus.']);
+    }
+
     public function transferOwnership(Request $request, Workspace $workspace): JsonResponse
     {
         abort_unless($workspace->isOwner($request->user()), 403);

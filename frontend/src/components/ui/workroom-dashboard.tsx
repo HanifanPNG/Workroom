@@ -37,6 +37,7 @@ interface WorkroomDashboardProps {
   projectError: string
   logoutError: string
   onSelectWorkspace: (id: number) => void
+  onDeletedWorkspace: (id: number) => void
   onRefresh: () => void
   onUpdateTaskStatus: (taskId: number, status: TaskStatus) => Promise<void>
   onUpdateTaskAssignee: (taskId: number, assigneeId: number) => Promise<void>
@@ -61,6 +62,7 @@ export default function WorkroomDashboard({
   projectError,
   logoutError,
   onSelectWorkspace,
+  onDeletedWorkspace,
   onRefresh,
   onUpdateTaskStatus,
   onUpdateTaskAssignee,
@@ -338,7 +340,14 @@ export default function WorkroomDashboard({
                   workspaces={workspaces}
                   quota={user.workspace_quota}
                   activeWorkspaceId={workspace?.id}
+                  userId={user.id}
                   onRefreshUser={onRefreshUser}
+                  onDeleted={(id) => {
+                    setSelectedTaskId(null)
+                    setSelectedProjectId(null)
+                    setShowTaskForm(false)
+                    onDeletedWorkspace(id)
+                  }}
                   onOpenWorkspace={(id) => { selectWorkspace(id); navigate('overview') }}
                 />
               )}

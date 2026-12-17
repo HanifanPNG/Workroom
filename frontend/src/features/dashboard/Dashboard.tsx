@@ -19,7 +19,8 @@ interface ProjectResult {
 }
 
 export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardProps) {
-  const workspaces = user.workspaces ?? []
+  const [deletedWorkspaceIds, setDeletedWorkspaceIds] = useState<number[]>([])
+  const workspaces = (user.workspaces ?? []).filter((workspace) => !deletedWorkspaceIds.includes(workspace.id))
   const [selectedWorkspaceId, setSelectedWorkspaceId] = useState<number | null>(
     workspaces[0]?.id ?? null,
   )
@@ -96,6 +97,15 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
     setResult(null)
     setProjectResult(null)
     setIsRefreshing(false)
+  }
+
+  const handleWorkspaceDeleted = (id: number) => {
+    setDeletedWorkspaceIds((current) => [...current, id])
+    setSelectedWorkspaceId((current) => current === id ? null : current)
+    setResult((current) => current?.workspaceId === id ? null : current)
+    setProjectResult((current) => current?.workspaceId === id ? null : current)
+    setLoadError('')
+    setProjectError('')
   }
 
   const handleLogout = async () => {
@@ -179,6 +189,7 @@ export default function Dashboard({ user, onLogout, onRefreshUser }: DashboardPr
       projectError={projectError}
       logoutError={logoutError}
       onSelectWorkspace={changeWorkspace}
+      onDeletedWorkspace={handleWorkspaceDeleted}
       onRefresh={refreshTasks}
       onUpdateTaskStatus={handleStatusChange}
       onUpdateTaskAssignee={handleAssigneeChange}

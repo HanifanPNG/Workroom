@@ -169,6 +169,13 @@ export function createWorkspace(name: string) {
   })
 }
 
+export function deleteWorkspace(workspaceId: number, name: string) {
+  return request<{ message: string }>(`/api/workspaces/${workspaceId}`, {
+    method: 'DELETE',
+    data: { name },
+  })
+}
+
 export interface NewTask {
   title: string
   description: string | null
