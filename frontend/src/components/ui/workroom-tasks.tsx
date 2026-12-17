@@ -64,7 +64,6 @@ function KanbanCard({
         <span className="mt-3 block truncate text-xs text-[var(--wr-muted)]">
           PJ: <span className="font-semibold text-[var(--wr-text)]">{task.assignee?.name ?? 'Belum ditugaskan'}</span>
         </span>
-        <span className="mt-3 block"><Status status={task.status} /></span>
       </button>
     </motion.li>
   )
@@ -270,13 +269,16 @@ export default function WorkroomTasks({
                 aria-label={`${label}, ${columnTasks.length} task`}
                 className={cn('min-w-0 rounded-2xl border border-[var(--wr-line)] bg-[var(--wr-control)] p-3 transition-[box-shadow,background-color] duration-200 motion-reduce:transition-none', dropStatus === status && 'bg-[var(--wr-hover)] ring-2 ring-[var(--wr-link)]')}
               >
-                <h3 className="flex items-center justify-between px-1 py-2 text-sm font-semibold">{label}<span className="rounded-full bg-[var(--wr-panel)] px-2 py-0.5 text-xs tabular-nums">{columnTasks.length}</span></h3>
+                <h3 className="flex items-center justify-between gap-2 px-1 py-2">
+                  <Status status={status} />
+                  <span className="rounded-full bg-[var(--wr-panel)] px-2 py-0.5 text-xs font-semibold tabular-nums">{columnTasks.length}</span>
+                </h3>
                 <ul className="mt-2 grid gap-2">
                   <AnimatePresence initial={false}>
                   {columnTasks.map((task) => (
                     <KanbanCard
                       key={task.id}
-                      task={{ ...task, status: previewMove?.taskId === task.id ? previewMove.status : task.status }}
+                      task={task}
                       canMove={task.assignee?.id === userId}
                       isBusy={movingTaskId !== null || (draggedTaskId !== null && draggedTaskId !== task.id)}
                       isDragging={draggedTaskId === task.id}
