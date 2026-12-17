@@ -1,10 +1,10 @@
 import { useRef, useState } from 'react'
-import { AnimatePresence, LayoutGroup, motion, useDragControls, useReducedMotion } from 'motion/react'
-import { Columns3, GripVertical, LayoutList, LoaderCircle, Plus, Search } from 'lucide-react'
+import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { Columns3, LayoutList, LoaderCircle, Plus, Search } from 'lucide-react'
 import type { NewTask, Project, Task, TaskStatus, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
 import WorkroomTaskForm from './workroom-task-form'
-import { TaskRows } from './workroom-task-display'
+import { Status, TaskRows } from './workroom-task-display'
 import { filters, type TaskFilter } from './workroom-task-utils'
 
 export type TaskScope = 'all' | 'mine'
@@ -16,7 +16,7 @@ const columns: { status: TaskStatus; label: string }[] = [
 ]
 
 function KanbanCard({
-  task, canMove, isBusy, isDragging, reduceMotion, onOpen, onMove, onDragStart, onDragAt, onDragEnd,
+  task, canMove, isBusy, isDragging, reduceMotion, onOpen, onDragStart, onDragAt, onDragEnd,
 }: {
   task: Task
   canMove: boolean
@@ -24,23 +24,21 @@ function KanbanCard({
   isDragging: boolean
   reduceMotion: boolean
   onOpen: () => void
-  onMove: (status: TaskStatus) => void
   onDragStart: () => void
   onDragAt: (x: number, y: number) => void
   onDragEnd: (x: number, y: number) => void
 }) {
-  const controls = useDragControls()
+  const dragged = useRef(false)
 
   return (
     <motion.li
       layout={!reduceMotion}
       layoutId={reduceMotion ? undefined : `kanban-${task.id}`}
       drag={canMove && !isBusy}
-      dragControls={controls}
-      dragListener={false}
       dragMomentum={false}
       dragSnapToOrigin
-      onDragStart={onDragStart}
+      onPointerDown={() => { dragged.current = false }}
+      onDragStart={() => { dragged.current = true; onDragStart() }}
       onDrag={(_event, info) => onDragAt(info.point.x, info.point.y)}
       onDragEnd={(_event, info) => onDragEnd(info.point.x, info.point.y)}
       initial={reduceMotion ? false : { opacity: 0, y: 8, scale: 0.97 }}
@@ -48,33 +46,26 @@ function KanbanCard({
       exit={reduceMotion ? undefined : { opacity: 0, scale: 0.96 }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
       whileDrag={reduceMotion ? undefined : { scale: 1.04, boxShadow: '0 16px 32px rgb(0 0 0 / 0.18)' }}
-      className="relative z-0 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] p-3 shadow-sm"
+      className={cn(
+        'relative z-0 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-panel)] shadow-sm',
+        canMove && !isBusy && 'cursor-grab touch-none active:cursor-grabbing',
+      )}
       style={{ zIndex: isDragging ? 10 : undefined }}
     >
-      <div className="flex items-start gap-2">
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 break-words text-left text-sm font-semibold hover:text-[var(--wr-link)] focus-visible:rounded focus-visible:outline-2 focus-visible:outline-[var(--wr-link)]">{task.title}</button>
-        {canMove && (
-          <button
-            type="button"
-            aria-label={`Seret ${task.title} ke kolom lain`}
-            title="Seret untuk pindah kolom"
-            disabled={isBusy}
-            onPointerDown={(event) => { if (!isBusy) controls.start(event) }}
-            className="grid size-8 shrink-0 cursor-grab touch-none place-items-center rounded-lg text-[var(--wr-faint)] hover:bg-[var(--wr-hover)] hover:text-[var(--wr-text)] focus-visible:outline-2 focus-visible:outline-[var(--wr-link)] active:cursor-grabbing disabled:opacity-50"
-          >
-            <GripVertical aria-hidden="true" size={17} />
-          </button>
-        )}
-      </div>
-      <p className="mt-2 truncate text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'} · {task.assignee?.name ?? 'Belum ditugaskan'}</p>
-      {canMove && (
-        <label className="mt-3 block text-xs text-[var(--wr-muted)]">
-          Pindah status
-          <select value={task.status} onChange={(event) => onMove(event.target.value as TaskStatus)} disabled={isBusy} className="mt-1 block w-full rounded-lg border border-[var(--wr-line)] bg-[var(--wr-control)] px-2 py-1.5 text-xs disabled:opacity-60">
-            {columns.map((column) => <option key={column.status} value={column.status}>{column.label}</option>)}
-          </select>
-        </label>
-      )}
+      <button
+        type="button"
+        onClick={() => { if (!dragged.current) onOpen() }}
+        onKeyDown={() => { dragged.current = false }}
+        aria-label={`Lihat detail ${task.title}`}
+        className="block w-full rounded-xl p-3 text-left hover:bg-[var(--wr-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--wr-link)]"
+      >
+        <span className="block break-words text-sm font-semibold text-[var(--wr-text)]">{task.title}</span>
+        <span className="mt-1 block truncate text-xs text-[var(--wr-faint)]">{task.project?.name ?? 'Tanpa proyek'}</span>
+        <span className="mt-3 block truncate text-xs text-[var(--wr-muted)]">
+          PJ: <span className="font-semibold text-[var(--wr-text)]">{task.assignee?.name ?? 'Belum ditugaskan'}</span>
+        </span>
+        <span className="mt-3 block"><Status status={task.status} /></span>
+      </button>
     </motion.li>
   )
 }
@@ -291,7 +282,6 @@ export default function WorkroomTasks({
                       isDragging={draggedTaskId === task.id}
                       reduceMotion={reduceMotion}
                       onOpen={() => onOpenTask(task.id)}
-                      onMove={(nextStatus) => void moveTask(task.id, nextStatus)}
                       onDragStart={() => setDraggedTaskId(task.id)}
                       onDragAt={(x, y) => {
                         const target = statusAt(x, y)
