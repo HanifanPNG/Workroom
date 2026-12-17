@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\Workspace;
 use App\Models\WorkspaceMember;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
 
 class InvitationFlowTest extends TestCase
@@ -87,15 +88,16 @@ class InvitationFlowTest extends TestCase
 
     }
 
-    public function test_unregistered_existing_member_and_duplicate_pending_invites_are_rejected(): void
+    public function test_unregistered_can_be_invited_but_existing_member_and_duplicate_pending_are_rejected(): void
     {
+        Notification::fake();
         $workspace = Workspace::factory()->create();
         $invitee = User::factory()->create();
         $url = "/api/workspaces/{$workspace->id}/invitations";
 
         $this->actingAs($workspace->owner)
             ->postJson($url, ['email' => 'not-registered@workroom.test'])
-            ->assertUnprocessable();
+            ->assertCreated();
 
         $this->postJson($url, ['email' => $workspace->owner->email])
             ->assertConflict();
@@ -103,7 +105,7 @@ class InvitationFlowTest extends TestCase
         $this->postJson($url, ['email' => $invitee->email])->assertCreated();
         $this->postJson($url, ['email' => $invitee->email])->assertConflict();
 
-        $this->assertDatabaseCount('invitations', 1);
+        $this->assertDatabaseCount('invitations', 2);
     }
 
     public function test_only_matching_account_can_accept_and_expired_invite_cannot_be_used(): void

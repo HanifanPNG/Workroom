@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\WorkspacePlan;
 use App\Models\Project;
+use App\Models\Task;
 use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\WorkspaceInvitationNotification;
@@ -147,5 +148,84 @@ class WorkspaceActivityTest extends TestCase
         $this->actingAs($workspace->owner)->getJson("/api/workspaces/{$workspace->id}/activities?category=invitation")
             ->assertOk()->assertJsonCount(1, 'data');
         $this->actingAs($member)->getJson("/api/workspaces/{$other->id}/activities")->assertForbidden();
+    }
+
+    public function test_invitation_management_requires_owner_and_same_workspace(): void
+    {
+        Notification::fake();
+        $workspace = Workspace::factory()->create();
+        $other = Workspace::factory()->create();
+        $member = User::factory()->create();
+        $workspace->members()->attach($member->id, ['role' => 'member', 'joined_at' => now()]);
+        $invitee = User::factory()->create();
+        $this->actingAs($workspace->owner)->postJson("/api/workspaces/{$workspace->id}/invitations", ['email' => $invitee->email])->assertCreated();
+        $invitation = $workspace->invitations()->firstOrFail();
+
+        $this->actingAs($member)
+            ->deleteJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}")->assertForbidden();
+        $this->postJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}/resend")->assertForbidden();
+        $this->actingAs($other->owner)
+            ->deleteJson("/api/workspaces/{$other->id}/invitations/{$invitation->id}")->assertNotFound();
+        $this->actingAs($workspace->owner)
+            ->deleteJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}")->assertOk();
+        $this->deleteJson("/api/workspaces/{$workspace->id}/invitations/{$invitation->id}")->assertConflict();
+    }
+
+    public function test_only_matching_verified_email_can_accept_and_expired_invites_release_seats(): void
+    {
+        Notification::fake();
+        $workspace = Workspace::factory()->create();
+        $invitee = User::factory()->create();
+        $stranger = User::factory()->create();
+        $this->actingAs($workspace->owner)->postJson("/api/workspaces/{$workspace->id}/invitations", ['email' => $invitee->email])->assertCreated();
+        $invitation = $workspace->invitations()->firstOrFail();
+
+        $this->actingAs($stranger)->postJson("/api/invitations/{$invitation->id}/accept")->assertNotFound();
+        $invitee->forceFill(['email_verified_at' => null])->save();
+        $this->actingAs($invitee)->postJson("/api/invitations/{$invitation->id}/accept")->assertForbidden();
+        $invitation->update(['expires_at' => now()->subMinute()]);
+        $this->getJson('/api/invitations')->assertJsonCount(0, 'data');
+        $this->actingAs($workspace->owner)->getJson("/api/workspaces/{$workspace->id}/team")->assertJsonPath('data.quota.used', 1);
+        $invitee->forceFill(['email_verified_at' => now()])->save();
+        $this->actingAs($invitee)->postJson("/api/invitations/{$invitation->id}/accept")->assertStatus(410);
+    }
+
+    public function test_transfer_rejects_non_member_and_tenth_workspace_owner(): void
+    {
+        $workspace = Workspace::factory()->pro()->create();
+        $recipient = User::factory()->create();
+        $url = "/api/workspaces/{$workspace->id}/transfer-ownership";
+        $this->actingAs($workspace->owner)->postJson($url, ['user_id' => $recipient->id])->assertUnprocessable();
+
+        $workspace->members()->attach($recipient->id, ['role' => 'member', 'joined_at' => now()]);
+        Workspace::factory()->for($recipient, 'owner')->pro()->count(10)->create();
+        $this->postJson($url, ['user_id' => $recipient->id])->assertConflict();
+        $this->assertEquals($workspace->owner_id, $workspace->fresh()->owner_id);
+    }
+
+    public function test_activity_feed_is_paginated_and_validates_filter(): void
+    {
+        $workspace = Workspace::factory()->create();
+        for ($i = 0; $i < 25; $i++) {
+            $workspace->activities()->create(['action' => 'task.created', 'metadata' => ['title' => "Task {$i}"]]);
+        }
+        $url = "/api/workspaces/{$workspace->id}/activities";
+        $this->actingAs($workspace->owner)->getJson($url)->assertOk()->assertJsonCount(20, 'data')->assertJsonPath('last_page', 2);
+        $this->getJson($url.'?page=2')->assertOk()->assertJsonCount(5, 'data');
+        $this->getJson($url.'?category=private')->assertUnprocessable();
+    }
+
+    public function test_task_activity_is_recorded_once_per_real_change(): void
+    {
+        $workspace = Workspace::factory()->create();
+        $project = Project::factory()->for($workspace)->create();
+        $task = Task::factory()->for($project)->for($workspace)->assignedTo($workspace->owner)->create();
+        $url = "/api/workspaces/{$workspace->id}/tasks/{$task->id}";
+
+        $this->actingAs($workspace->owner)->patchJson($url.'/status', ['status' => 'in_progress'])->assertOk();
+        $this->patchJson($url.'/status', ['status' => 'in_progress'])->assertOk();
+        $this->assertSame(1, $workspace->activities()->where('action', 'task.status_changed')->count());
+        $this->patchJson($url.'/details', ['title' => 'Updated title'])->assertOk();
+        $this->assertDatabaseHas('workspace_activities', ['workspace_id' => $workspace->id, 'action' => 'task.updated', 'subject_id' => $task->id]);
     }
 }
