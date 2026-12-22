@@ -19,7 +19,7 @@ const plans = [
     title: 'Pro',
     subtitle: 'Untuk tim yang terus berkembang',
     icon: Sparkles,
-    features: ['Hingga 10 workspace dimiliki', '50 project per workspace', '25 anggota termasuk owner'],
+    features: ['Rp10.000 per workspace / bulan', '50 project per workspace', '25 anggota termasuk owner'],
   },
 ] as const
 
@@ -134,7 +134,7 @@ export default function WorkroomPlanDialog({ quota, onClose, onCreated }: Workro
                 <span className="relative min-w-0 flex-1">
                   <span className="flex items-center gap-2 text-sm font-semibold">
                     {plan.title}
-                    {plan.id === 'pro' && <span className="rounded-full bg-[var(--wr-control)] px-2 py-0.5 text-[10px] font-semibold text-[var(--wr-link)]">Segera hadir</span>}
+                    {plan.id === 'pro' && <span className="rounded-full bg-[var(--wr-control)] px-2 py-0.5 text-[10px] font-semibold text-[var(--wr-link)]">Upgrade workspace</span>}
                   </span>
                   <span className="mt-0.5 block text-xs text-[var(--wr-muted)]">{plan.subtitle}</span>
                 </span>
@@ -187,7 +187,7 @@ export default function WorkroomPlanDialog({ quota, onClose, onCreated }: Workro
               <p role="status" className="mt-3 text-xs leading-5 text-[var(--wr-muted)]">
                 {quota.owned >= quota.max_owned
                   ? 'Batas workspace milikmu sudah tercapai.'
-                  : 'Kamu sudah memiliki satu workspace Free. Pembuatan Pro belum tersedia sampai pembayaran diaktifkan.'}
+                   : 'Kamu sudah memiliki satu workspace Free. Pembuatan workspace Pro baru belum tersedia.'}
               </p>
             )}
             {error && <p role="alert" className="mt-3 text-xs text-[var(--wr-error-text)]">{error}</p>}
@@ -204,7 +204,7 @@ export default function WorkroomPlanDialog({ quota, onClose, onCreated }: Workro
           </form>
         ) : (
           <div className="mt-5 rounded-xl border border-[var(--wr-line)] bg-[var(--wr-control)] p-4 text-xs leading-5 text-[var(--wr-muted)]" role="status">
-            Pro belum bisa dibeli atau diaktifkan di aplikasi. Harga dan pembayaran akan ditentukan nanti; memilih paket ini tidak mengubah workspace-mu.
+            Buat workspace Free terlebih dahulu, lalu pilih <strong>Upgrade Pro</strong> pada kartu workspace. Pembayaran Rp10.000/bulan melalui Midtrans tersedia untuk workspace yang sudah ada.
           </div>
         )}
       </div>

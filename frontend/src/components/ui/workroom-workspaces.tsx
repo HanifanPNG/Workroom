@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { ArrowRight, Check, Plus, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, Plus, Sparkles, Trash2 } from 'lucide-react'
 import type { User, Workspace } from '@/api/client'
 import { cn } from '@/lib/utils'
 import WorkroomPlanDialog from './workroom-plan-dialog'
 import WorkroomDeleteWorkspaceDialog from './workroom-delete-workspace-dialog'
+import WorkroomBillingDialog from './workroom-billing-dialog'
 import { clearActivityPages } from './workroom-activity-cache'
 
 interface WorkroomWorkspacesProps {
@@ -27,6 +28,7 @@ export default function WorkroomWorkspaces({
 }: WorkroomWorkspacesProps) {
   const [showPlanDialog, setShowPlanDialog] = useState(false)
   const [deletingWorkspace, setDeletingWorkspace] = useState<Workspace | null>(null)
+  const [billingWorkspace, setBillingWorkspace] = useState<Workspace | null>(null)
   const [message, setMessage] = useState('')
 
   const created = async (id: number) => {
@@ -70,6 +72,7 @@ export default function WorkroomWorkspaces({
       </div>
       {showPlanDialog && <WorkroomPlanDialog quota={quota} onClose={() => setShowPlanDialog(false)} onCreated={created} />}
       {deletingWorkspace && <WorkroomDeleteWorkspaceDialog key={deletingWorkspace.id} workspace={deletingWorkspace} onClose={() => setDeletingWorkspace(null)} onDeleted={(id) => { void deleted(id) }} />}
+      {billingWorkspace && <WorkroomBillingDialog key={billingWorkspace.id} workspace={billingWorkspace} onClose={() => setBillingWorkspace(null)} onRefreshUser={onRefreshUser} />}
       {message && <p role="status" className="mb-4 text-sm text-[var(--wr-link)]">{message}</p>}
       {workspaces.length === 0 ? (
         <div className="wr-panel grid min-h-52 place-content-center p-7 text-center">
@@ -100,6 +103,9 @@ export default function WorkroomWorkspaces({
                   <p className="mt-1 text-xs capitalize text-[var(--wr-faint)]">
                     {workspace.role === 'owner' ? 'Pemilik' : 'Anggota'} · Paket {workspace.plan}
                   </p>
+                  {workspace.plan === 'pro' && workspace.pro_expires_at && (
+                    <p className="mt-1 text-xs text-[var(--wr-faint)]">Aktif sampai {new Date(workspace.pro_expires_at).toLocaleDateString('id-ID')}</p>
+                  )}
                 </div>
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
                   <button
@@ -112,9 +118,14 @@ export default function WorkroomWorkspaces({
                     {!active && <ArrowRight aria-hidden="true" size={14} />}
                   </button>
                   {workspace.role === 'owner' && (
-                    <button type="button" onClick={() => { setMessage(''); setDeletingWorkspace(workspace) }} aria-label={`Hapus workspace ${workspace.name}`} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--wr-error-text)] hover:bg-[var(--wr-error)] focus-visible:outline-2 focus-visible:outline-[var(--wr-error-text)]">
-                      <Trash2 aria-hidden="true" size={14} /> Hapus
-                    </button>
+                    <>
+                      <button type="button" onClick={() => { setMessage(''); setBillingWorkspace(workspace) }} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--wr-link)] hover:bg-[var(--wr-hover)]">
+                        <Sparkles aria-hidden="true" size={14} /> {workspace.plan === 'pro' ? 'Kelola Pro' : 'Upgrade Pro'}
+                      </button>
+                      <button type="button" onClick={() => { setMessage(''); setDeletingWorkspace(workspace) }} aria-label={`Hapus workspace ${workspace.name}`} className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-[var(--wr-error-text)] hover:bg-[var(--wr-error)] focus-visible:outline-2 focus-visible:outline-[var(--wr-error-text)]">
+                        <Trash2 aria-hidden="true" size={14} /> Hapus
+                      </button>
+                    </>
                   )}
                 </div>
               </article>

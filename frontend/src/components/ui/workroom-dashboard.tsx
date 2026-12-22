@@ -73,7 +73,10 @@ export default function WorkroomDashboard({
   onLogout,
   onRefreshUser,
 }: WorkroomDashboardProps) {
-  const [view, setView] = useState<View>(() => new URLSearchParams(window.location.search).has('invitation') ? 'notifications' : 'overview')
+  const [view, setView] = useState<View>(() => {
+    const params = new URLSearchParams(window.location.search)
+    return params.has('invitation') ? 'notifications' : params.has('billing') ? 'workspaces' : 'overview'
+  })
   const [settingsTab, setSettingsTab] = useState<'profile' | 'team' | 'activity'>('profile')
   const [invitations, setInvitations] = useState<IncomingInvitation[]>([])
   const [invitationReload, setInvitationReload] = useState(0)

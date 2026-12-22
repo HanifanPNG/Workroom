@@ -19,6 +19,7 @@ export interface Workspace {
   name: string
   slug: string
   plan: string
+  pro_expires_at?: string | null
   role: string
   limits: { projects: number; members: number }
 }
@@ -195,6 +196,30 @@ export function deleteWorkspace(workspaceId: number, name: string) {
     method: 'DELETE',
     data: { name },
   })
+}
+
+export interface WorkspacePayment {
+  order_id: string
+  amount: number
+  status: string
+  created_at: string
+  paid_until: string | null
+}
+
+export interface WorkspaceBilling {
+  price: number
+  sandbox: boolean
+  plan: string
+  pro_expires_at: string | null
+  payments: WorkspacePayment[]
+}
+
+export function getWorkspaceBilling(workspaceId: number) {
+  return request<WorkspaceBilling>(`/api/workspaces/${workspaceId}/payments`)
+}
+
+export function startWorkspaceCheckout(workspaceId: number) {
+  return request<{ order_id: string; redirect_url: string }>(`/api/workspaces/${workspaceId}/payments/checkout`, { method: 'POST' })
 }
 
 export interface NewTask {
