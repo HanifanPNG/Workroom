@@ -19,10 +19,11 @@ class WorkspaceResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'slug' => $this->slug,
-            'plan' => $this->plan->value,
+            'plan' => $this->effectivePlan()->value,
+            'pro_expires_at' => $this->pro_expires_at?->toIso8601String(),
             'limits' => [
-                'projects' => WorkspaceLimits::projects($this->plan),
-                'members' => WorkspaceLimits::members($this->plan),
+                'projects' => WorkspaceLimits::projects($this->effectivePlan()),
+                'members' => WorkspaceLimits::members($this->effectivePlan()),
             ],
             'owner' => $this->whenLoaded('owner', fn (): array => [
                 'id' => $this->owner->id,

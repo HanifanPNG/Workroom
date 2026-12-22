@@ -49,7 +49,7 @@ class InvitationController extends Controller
             'invitations' => $invitations,
             'quota' => [
                 'used' => WorkspaceLimits::occupiedSeats($workspace),
-                'limit' => WorkspaceLimits::members($workspace->plan),
+                'limit' => WorkspaceLimits::members($workspace->effectivePlan()),
             ],
         ]]);
     }
@@ -80,7 +80,7 @@ class InvitationController extends Controller
             }
 
             $used = WorkspaceLimits::occupiedSeats($workspace);
-            $limit = WorkspaceLimits::members($workspace->plan);
+            $limit = WorkspaceLimits::members($workspace->effectivePlan());
             if ($used >= $limit) {
                 return WorkspaceLimits::exceeded('members', $used, $limit);
             }
@@ -175,7 +175,7 @@ class InvitationController extends Controller
 
             abort_if($workspace->hasMember($user), 409, 'Kamu sudah menjadi anggota workspace ini.');
 
-            $limit = WorkspaceLimits::members($workspace->plan);
+            $limit = WorkspaceLimits::members($workspace->effectivePlan());
             $members = $workspace->memberships()->count();
             $occupied = WorkspaceLimits::occupiedSeats($workspace);
             if ($members >= $limit || $occupied > $limit) {

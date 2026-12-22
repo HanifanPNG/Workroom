@@ -27,7 +27,7 @@ class ProjectController extends Controller
         $result = DB::transaction(function () use ($workspace, $request): Project|JsonResponse {
             $workspace = Workspace::query()->whereKey($workspace->id)->lockForUpdate()->firstOrFail();
             $used = $workspace->projects()->count();
-            $limit = WorkspaceLimits::projects($workspace->plan);
+            $limit = WorkspaceLimits::projects($workspace->effectivePlan());
 
             if ($used >= $limit) {
                 return WorkspaceLimits::exceeded('projects', $used, $limit);

@@ -17,10 +17,22 @@ class Workspace extends Model
     /** @use HasFactory<WorkspaceFactory> */
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['name', 'slug', 'plan'];
+    protected $fillable = ['name', 'slug', 'plan', 'pro_expires_at'];
 
     /** @var array<string, string> */
-    protected $casts = ['plan' => WorkspacePlan::class];
+    protected $casts = ['plan' => WorkspacePlan::class, 'pro_expires_at' => 'datetime'];
+
+    public function effectivePlan(): WorkspacePlan
+    {
+        return $this->plan === WorkspacePlan::Pro && ($this->pro_expires_at === null || $this->pro_expires_at->isFuture())
+            ? WorkspacePlan::Pro : WorkspacePlan::Free;
+    }
+
+    /** @return HasMany<WorkspacePayment, $this> */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(WorkspacePayment::class);
+    }
 
     /** @return BelongsTo<User, $this> */
     public function owner(): BelongsTo

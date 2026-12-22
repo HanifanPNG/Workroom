@@ -2,7 +2,6 @@
 
 namespace App\Http\Resources;
 
-use App\Enums\WorkspacePlan;
 use App\Models\Workspace;
 use App\Support\WorkspaceLimits;
 use Illuminate\Http\Request;
@@ -26,7 +25,7 @@ class UserResource extends JsonResource
             'workspace_quota' => [
                 'owned' => Workspace::query()->where('owner_id', $this->id)->count(),
                 'max_owned' => WorkspaceLimits::WORKSPACES_PER_OWNER,
-                'free_owned' => Workspace::query()->where('owner_id', $this->id)->where('plan', WorkspacePlan::Free->value)->count(),
+                'free_owned' => WorkspaceLimits::onlyEffectiveFree(Workspace::query()->where('owner_id', $this->id))->count(),
                 'max_free' => WorkspaceLimits::FREE_WORKSPACES_PER_OWNER,
             ],
             'workspaces' => $this->whenLoaded('workspaces', fn (): array => $this->workspaces
@@ -34,10 +33,11 @@ class UserResource extends JsonResource
                     'id' => $workspace->id,
                     'name' => $workspace->name,
                     'slug' => $workspace->slug,
-                    'plan' => $workspace->plan->value,
+                    'plan' => $workspace->effectivePlan()->value,
+                    'pro_expires_at' => $workspace->pro_expires_at?->toIso8601String(),
                     'limits' => [
-                        'projects' => WorkspaceLimits::projects($workspace->plan),
-                        'members' => WorkspaceLimits::members($workspace->plan),
+                        'projects' => WorkspaceLimits::projects($workspace->effectivePlan()),
+                        'members' => WorkspaceLimits::members($workspace->effectivePlan()),
                     ],
                     'role' => $workspace->membership->role->value,
                 ])->all()),

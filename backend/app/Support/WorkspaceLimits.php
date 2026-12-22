@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Enums\WorkspacePlan;
 use App\Models\Workspace;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 
 class WorkspaceLimits
@@ -11,6 +12,19 @@ class WorkspaceLimits
     public const FREE_WORKSPACES_PER_OWNER = 1;
 
     public const WORKSPACES_PER_OWNER = 10;
+
+    /** @param Builder<Workspace> $query */
+    public static function onlyEffectiveFree(Builder $query): Builder
+    {
+        return $query->where(function (Builder $query): void {
+            $query->where('plan', WorkspacePlan::Free->value)
+                ->orWhere(function (Builder $query): void {
+                    $query->where('plan', WorkspacePlan::Pro->value)
+                        ->whereNotNull('pro_expires_at')
+                        ->where('pro_expires_at', '<=', now());
+                });
+        });
+    }
 
     public static function projects(WorkspacePlan $plan): int
     {

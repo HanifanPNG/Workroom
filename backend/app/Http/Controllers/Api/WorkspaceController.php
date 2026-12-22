@@ -49,8 +49,8 @@ class WorkspaceController extends Controller
 
             $owned = Workspace::query()->where('owner_id', $recipientId);
             abort_if((clone $owned)->count() >= WorkspaceLimits::WORKSPACES_PER_OWNER, 409, 'Penerima sudah memiliki 10 workspace.');
-            if ($workspace->plan === WorkspacePlan::Free) {
-                abort_if((clone $owned)->where('plan', WorkspacePlan::Free->value)->exists(), 409, 'Penerima sudah memiliki workspace Free.');
+            if ($workspace->effectivePlan() === WorkspacePlan::Free) {
+                abort_if(WorkspaceLimits::onlyEffectiveFree(clone $owned)->exists(), 409, 'Penerima sudah memiliki workspace Free.');
             }
 
             $previousOwnerId = $workspace->owner_id;
@@ -82,7 +82,7 @@ class WorkspaceController extends Controller
                 return WorkspaceLimits::exceeded('workspaces', $total, WorkspaceLimits::WORKSPACES_PER_OWNER);
             }
 
-            $free = (clone $owned)->where('plan', WorkspacePlan::Free->value)->count();
+            $free = WorkspaceLimits::onlyEffectiveFree(clone $owned)->count();
             if ($free >= WorkspaceLimits::FREE_WORKSPACES_PER_OWNER) {
                 return WorkspaceLimits::exceeded('free_workspaces', $free, WorkspaceLimits::FREE_WORKSPACES_PER_OWNER);
             }
