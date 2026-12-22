@@ -1,0 +1,10 @@
+# Local AI/tooling artifacts (not part of the app)
+.agents/
+.opencode/
+graphify-out/
+skills-lock.json
+AGENTS.md
+
+# OS
+.DS_Store
+Thumbs.db
